@@ -113,5 +113,12 @@
   "simulation/runtime/licenses/LICENSE": "a599cc5cd9d662269acb62b7efac40d73d6eb32e2ce745caa54e0cb4bef51c23",
   "simulation/runtime/licenses/NGSPICE-AUTHORS.txt": "40c2a9c10237293a9f0cb6ac05823f594752142fde8fdf0b4c03d6c874b37a8e",
   "simulation/runtime/licenses/NGSPICE-COPYING.txt": "53e838832e7c00598bb86602a99f9644ba2060e19be209b52e60adb2c8eb6f77",
-  "simulation/runtime/licenses/THIRD_PARTY_NOTICES.md": "23b083f7b8af4cc44902cb50cf6590d0a2fcedf8b9d6e7d906065daea121637f"
+  "simulation/runtime/licenses/THIRD_PARTY_NOTICES.md": "23b083f7b8af4cc44902cb50cf6590d0a2fcedf8b9d6e7d906065daea121637f",
+  "hardware/r5l-loadsw/dnp.csv": "3c347919eeb49601f46c4e4f470b5e7afd48cadf3a3cb163e2111ad0ea942ace",
+  "hardware/r5l-loadsw/final-checks.json": "ee1c3ea8e9a3c10406ec9125f4f296b796bb2840d08ffadf661db3af85f864cb",
+  "hardware/r5l-loadsw/gerbers.zip": "710b3ab23284cff25bb39dbc458241fac3d83a55ccd057a58904f8221e7d9502",
+  "hardware/r5l-loadsw/jlc-bom.csv": "a770855dbae70198802673431b81fe06be1e93beefae6812fa6b7077293ae3a6",
+  "hardware/r5l-loadsw/jlc-cpl.csv": "e2792b6536f26addf612810949a7a43905fe90e2a592b510f0715400b5df23e5",
+  "hardware/r5l-loadsw/README.md": "33ada1a259860f6b415b0eac69592d2a9295d1cc77bcc735ea8b61ce9c8bc1b3",
+  "hardware/r5l-loadsw/spark-r5l-loadsw-kicad-import.epro2": "a771b3953fe00005c2e625f93e479f5e09b5b6f74c2139f2e3460276df7f732f"
 }
