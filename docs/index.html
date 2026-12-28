@@ -1,27 +1,219 @@
-<!doctype html>
-<html lang="ja">
+<!DOCTYPE html>
+<html lang="ja" data-lang="ja">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Tab5 × Tang Primer 20K carrier: EasyEDA Pro design files, LCSC-first BOMs and simulation records for external-memory and graphics research.">
-  <meta name="theme-color" content="#15292a"><title>Tab5 FPGA Carrier · Spark</title>
-  <link rel="stylesheet" href="assets/style.css"><script defer src="assets/app.js"></script>
+<meta charset="utf-8">
+<title>Tab5 FPGA GPU</title>
+<meta name="claude:search" content="Project page for a homemade FPGA GPU that speeds up 3D graphics on the M5Stack Tab5. Shows eight demos with frame rates for the CPU alone and with the FPGA, how the screen is drawn in strips, the carrier board, and what is published. Japanese and English, on a night-city purple ground.">
+<meta name="description" content="M5Stack Tab5 に FPGA をつないで自作した GPU。自作のデモ8つが、CPU だけの約1.5〜2.6倍の FPS で動きます。 A homemade FPGA GPU for the M5Stack Tab5.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#1a0c2e;--deep:#120720;--field:#2b1450;--ink:#f6eefc;--soft:#cdbbe0;--sun:#ff9d5c;--cpu:#8b78a8}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;overflow-x:clip}
+html[data-lang=ja] [lang=en],html[data-lang=en] [lang=ja]{display:none}
+html[data-lang=en] body{line-height:1.6;font-family:system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--sun);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+h1{font-size:clamp(34px,7vw,64px);line-height:1.08;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(25px,4vw,38px);line-height:1.3;font-weight:800;margin-bottom:14px;text-wrap:balance}
+h3{font-size:20px;line-height:1.45;margin-bottom:6px}
+p{max-width:44em}p+p{margin-top:.9em}
+.band{padding:clamp(40px,6vw,80px) max(5vw,16px)}.in{max-width:1160px;margin:auto}
+.hero{position:relative;background:var(--deep)}
+.hero video{display:block;width:100%;height:clamp(230px,56vw,620px);object-fit:cover;object-position:50% 45%}
+.hero .words{padding:26px max(5vw,16px) 40px;background:var(--deep)}
+.hero p{font-size:clamp(17px,2.1vw,21px);line-height:1.7;margin-top:14px}
+.bar{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#120720e0;color:var(--ink);cursor:pointer}
+button:hover{background:#3b1d6b}
+.note{color:var(--soft);font-size:14px;line-height:1.7;margin-top:14px}
+.demos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 32px;margin-top:30px}
+.demo img{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000}
+.demo h3{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:12px 0 8px}
+.demo b{color:var(--sun);font-size:26px;line-height:1;white-space:nowrap}
+.row{display:grid;grid-template-columns:5.6em minmax(0,1fr) 3.6em;gap:10px;align-items:center;font-size:14px;line-height:1.9}
+.row i{display:block;height:12px;background:var(--cpu)}.row.f i{background:var(--sun)}
+.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.field{background:var(--field)}.dark{background:var(--deep)}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:center;margin-top:30px}
+.flow .end{background:var(--bg);padding:20px}
+.strips{display:grid;gap:5px}
+.strips div{height:clamp(20px,3.2vw,38px);background:url(img/city.png) 50% 0/100% auto;position:relative}
+.strips .now{outline:3px solid var(--sun)}
+.strips .todo{background:#4a2b78}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:26px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:26px}
+.facts strong{display:block;font-size:clamp(28px,4vw,44px);line-height:1.15;color:var(--sun)}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 22px;margin-top:22px}dt{color:var(--soft)}
+ul,ol{padding-left:1.3em;max-width:44em}li+li{margin-top:.5em}
+footer{padding:32px max(5vw,16px) 48px;background:var(--deep);color:var(--soft);font-size:14px}
+@media(max-width:700px){.demos,.two,.facts,.flow{grid-template-columns:minmax(0,1fr)}.demos{gap:32px}}
+@media(max-width:420px){dl{grid-template-columns:minmax(0,1fr);gap:0}dd{margin-bottom:10px}}
+</style>
 </head>
 <body>
-<a class="skip" href="#main" data-i="skip">本文へ</a>
-<header><a class="brand" href="#"><span class="brand-mark">T<span>×</span>F</span><span>Tab5 FPGA Carrier<small>TECHNICAL DOCUMENTATION</small></span></a>
-  <nav aria-label="Main"><a href="#design" data-i="navDesign">設計</a><a href="#simulation" data-i="navSim">解析</a><a href="#bom">BoM</a></nav>
-  <div class="languages" aria-label="Language"><button data-lang="ja" lang="ja" aria-pressed="true">日本語</button><button data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button><button data-lang="en" lang="en" aria-pressed="false">EN</button></div>
+<header class="hero">
+<video id="v" autoplay muted loop playsinline poster="img/city.png" src="img/city.mp4" aria-label="City demo"></video>
+<div class="bar"><button id="play" type="button"></button><button id="lang" type="button"></button></div>
+<div class="words"><div class="in">
+<h1>Tab5 FPGA GPU</h1>
+<p lang="ja">M5Stack Tab5 に FPGA をつなぎ、描画用の GPU を自作しました。自作のデモ8つは、CPU だけで描いたときの約1.5〜2.6倍の FPS で動きます。回路を入れ替えると、シェーダーや人物検出の専用の計算機にもなります。</p>
+<p lang="en">I connected an FPGA to an M5Stack Tab5 and built my own GPU on it. Eight of my own demos run at about 1.5 to 2.6 times the frame rate of the CPU alone. With other circuits loaded, the same FPGA becomes a dedicated accelerator for shaders or person detection.</p>
+</div></div>
 </header>
-<main id="main">
-<aside class="revision-notice" aria-labelledby="revisionTitle"><h2 id="revisionTitle" data-i="revisionTitle">r4：片面SMT・PoC発注用データ</h2><p data-i="revisionNotice">SMTは両版とも表面のみです。主電源スイッチと旧FPGA専用停止SW3は省略しました。J3（Tab5接続用ピンヘッダー）はLCSC C56496を別購入して手はんだします。外部給電が有効な間、基板の電源回路は動作します。</p><a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark/blob/main/hardware/MAIN_POWER_REVISION.md" data-i="revisionDetails">変更内容と残件 ↗</a></aside>
-<section class="hero"><div class="hero-copy"><p class="eyebrow">M5STACK TAB5 × TANG PRIMER 20K CORE</p><h1 data-i="title">Tab5 × Tang Primer 20K<br>共通キャリア基板</h1><p class="hero-lead" data-i="lead">M5Stack Tab5とTang Primer 20K Coreを接続する4層基板です。8bitパラレル通信、電源監視・バス分離、12V入力、HDMI出力を備え、外部DDR3ストレージとGPU・グラフィック処理の評価に使用します。</p><div class="hero-actions"><a class="button primary" href="#design" data-i="explore">基板仕様・設計データ</a><a class="text-link" href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark" target="_blank" rel="noopener">GitHub ↗</a></div><p class="hero-note" data-i="heroNote">r4・PoC発注用データ完成 · 業者の受理・実機検証は別途</p></div>
-<div class="system-diagram" aria-label="Tab5 to FPGA system diagram"><div class="diagram-top"><span class="tag">SYSTEM ARCHITECTURE</span><span class="live-dot"></span></div><div class="node host"><small>TOUCHSCREEN COMPUTER</small><strong>M5Stack Tab5</strong><span>ESP32-P4 · UI / Host</span><div class="screen-grid"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="bus"><span>⇅</span><div><b>8-bit parallel + control</b><small data-i="busNote">初期評価 1MHz · 3.3V</small></div></div><div class="carrier-node"><div class="carrier-label">CARRIER / FULL OR LITE A</div><div class="carrier-inner"><div><small>PROGRAMMABLE LOGIC</small><strong>Tang Primer 20K Core</strong><span>FPGA + 128MB DDR3</span></div><span class="chip-icon" aria-hidden="true">▦</span></div><div class="features"><span>12V INPUT</span><span>BUS ISOLATION</span><span>HDMI OUT</span></div></div><p class="diagram-note" data-i="diagramNote">DDR3は明示的に読み書きする外部データ領域。Tab5のメインRAMが自動で増える構成ではありません。</p></div></section>
-<div class="status-strip"><span class="status-pill" data-i="engineering">設計レビュー段階</span><span data-i="statusText">LCSC優先 / EasyEDA Pro / 4層基板 / HDL・ソフトウェアは用途別</span><span class="date">2026.10.26</span></div>
-<section class="section" id="purpose"><div class="section-heading"><p class="eyebrow">01 / APPLICATIONS</p><h2 data-i="purposeTitle">想定用途</h2></div><div class="use-grid"><article><span class="number">01</span><h3 data-i="memoryTitle">RAMストレージ</h3><p data-i="memoryText">FPGA側128MB DDR3へ、READ / WRITE / COPY / FILLでアクセス。大きなデータの退避・復元や、専用APIによる外部メモリ利用を実験します。</p></article><article><span class="number">02</span><h3 data-i="gpuTitle">汎用GPUの研究</h3><p data-i="gpuText">プログラマブルな描画・演算パイプラインを構成し、CPU処理と比較します。既存GPU APIへの互換性や、性能向上を保証するものではありません。</p></article><article><span class="number">03</span><h3 data-i="graphicsTitle">グラフィックアクセラレータ</h3><p data-i="graphicsText">2D描画、三角形・Zバッファ、フレーム生成やHDMI出力を段階的に評価。実際の表示には、対応ソフトとFPGAビットストリームが必要です。</p></article></div><p class="muted" data-i="softwareNote">Linux外部メモリ実験とグラフィックス実験は、別ソフト・別ビットストリームで使用します。物理通信・DDR3初期化・描画性能は、製造後の実機検証が残っています。</p></section>
-<section class="section" id="design"><div class="section-heading heading-row"><div><p class="eyebrow">02 / HARDWARE</p><h2 data-i="designTitle">基板仕様と部品構成</h2></div><span class="small-label" data-i="bothRetain">両版とも HDMI・USB PD・バレル入力を保持</span></div><div class="design-grid" id="designCards"></div><div class="table-wrap compare-wrap"><table><caption data-i="compareTitle">主要部品の違い</caption><thead><tr><th data-i="item">項目</th><th>FULL</th><th>LITE A</th></tr></thead><tbody id="compareBody"></tbody></table></div><div class="note-box"><strong data-i="procurementTitle">部品調達・実装方針</strong><p data-i="procurementText">J2/J4/J5はPCBA必須、一般SMDは表面SMT PCBA予定です。J3はPCBAから除外し、LCSC C56496を別購入して手はんだします。J1/JP1のTHT実装は業者確認待ちです。実装を断られた部品もLCSC購入を優先し、適合品がない場合のみ秋月を検討します。</p><p data-i="orderProfileText">製造条件：4層、JLC04161H-7628、板厚1.6mm、外層銅厚35µm、内層15.2µm、比誘電率εr=4.4。SMTは表面のみ。J3/C56496はLCSC別購入・手はんだ、主電源スイッチなし。</p><p data-i="manualNote">ショートピンは別梱包・初期未装着。Tab5とCoreモジュールは購入部品表に含めません。LCSC単品購入へのSpark支援は確認できていません。</p></div></section>
-<section class="section" id="simulation"><div class="section-heading"><p class="eyebrow">03 / SIMULATION</p><h2 data-i="simTitle">EasyEDA Proによる解析条件と結果</h2><p data-i="simIntro">公式NGspice 46 WASMを、EasyEDAのAPI Gateway内で実行。回路の解析等価モデルを使用し、製造用回路図全体の自動SPICE解析とは区別しています。</p></div><div class="variant-switch" role="group" aria-label="Simulation variant"><button class="active" data-variant="full">FULL</button><button data-variant="lite-a">LITE A</button></div><div class="metrics" id="metrics"></div><div class="sim-grid"><article class="panel"><div class="panel-heading"><h3 data-i="powerTitle">電源の過渡応答</h3><span class="badge">NGspice 46</span></div><p id="powerDescription"></p><img id="powerPlot" width="1120" height="580" alt="EasyEDA power simulation waveform" loading="lazy"><a id="powerReport" class="text-link" data-i="powerRecord">電源の結果JSON ↗</a></article><article class="panel"><h3 data-i="linkTitle">パラレル通信と動作条件</h3><div id="linkResults"></div><div class="warning"><strong data-i="limitTitle">1MHzから開始する条件付き設計</strong><p data-i="limitText">高速エッジでは送信端子の電圧範囲を外れるケースがあります。弱い駆動・SLOW設定、DATA setup/hold各250ns以上、DIR切替待ち500ns以上を前提に、実機で確認します。10〜40MHzでの安定動作は保証していません。</p></div><a id="linkReport" class="text-link" data-i="linkRecord">通信・周期モデルの記録 ↗</a></article></div><div class="panel stress-panel" id="stressPanel" hidden><h3 data-i="stressTitle">廉価版Aの電源負荷制約</h3><p data-i="stressText">XC6206の近似モデルでは、50mAへの急変と遅いループを組み合わせた試験などで3.3Vの±5%範囲を外れます。局所3.3Vは通常10mA以下、外部給電なしを使用条件とします。これらの不合格ケースも公開しています。</p><img src="assets/lite-a-stress.png" width="1120" height="580" alt="Lite A 3.3V load-step sensitivity waveform" loading="lazy"></div><article class="panel" id="hdmiPanel"><h3 data-i="hdmiTitle">HDMI信号の解析等価モデル</h3><p id="hdmiSummary"></p><p data-i="hdmiText">差動配線を結合RLGC回路で表し、Thevenin駆動源と理想受信端を仮定しています。251.75 / 742.5 / 1485 Mb/s、3種の寄生条件、制御パターン、分割幅の感度を計算。中心100mV以上・サンプル窓0.4UI以上を工学的基準とします。GowinのベンダーIBISモデルやケーブルは含まず、HDMI認証や実機映像出力を証明する結果ではありません。</p><img id="hdmiPlot" width="1120" height="580" alt="HDMI analytical differential waveform" loading="lazy"><a id="hdmiReport" class="text-link" data-i="hdmiRecord">HDMIの条件・結果JSON ↗</a></article><p class="muted" data-i="simLimits">解析には部品・寄生要素の近似があります。完全なIBIS解析、3D電磁界解析、熱評価、PD交渉の動作証明、HDMI認証、実機DMA・DDR3動作を示すものではありません。周期モデルの出力は計算後に100ps間隔で補間しています。</p></section>
-<section class="section" id="bom"><div class="section-heading heading-row"><div><p class="eyebrow">04 / BILL OF MATERIALS</p><h2 data-i="bomTitle">部品表（BoM）</h2></div><a id="bomDownload" class="button secondary" data-i="downloadBom">BoMをダウンロード ↓</a></div><div class="bom-toolbar"><div class="variant-switch" role="group" aria-label="BOM variant"><button class="active" data-bom="full">FULL</button><button data-bom="lite-a">LITE A</button></div><label class="search"><span aria-hidden="true">⌕</span><input id="bomSearch" type="search" data-placeholder="search" placeholder="参照番号・部品番号・LCSC番号で検索" aria-label="Search bill of materials"></label><span id="bomCount" class="small-label"></span></div><div class="table-wrap"><table class="bom-table"><thead><tr><th data-i="ref">参照番号</th><th data-i="part">部品 / 値</th><th data-i="qty">個数</th><th>LCSC</th><th data-i="assemblyColumn">実装方針</th></tr></thead><tbody id="bomBody"></tbody></table></div><p class="muted" data-i="bomNote">数量は基板1枚あたり。表にはPCBA対象と手はんだJ3を区別して記載します。PCBA用BOM/CPLはJ3を除外。DNP、取付穴、Tab5、Core、機構部品は含みません。在庫予約・実装承認は未完了です。</p></section>
-<section class="section release-section"><p class="eyebrow">05 / DESIGN FILES & VALIDATION</p><h2 data-i="filesTitle">PoC発注用データと製造後の確認</h2><p data-i="filesText">EasyEDA Proの回路図・PCB・ライブラリ、Gerber、PCBA BOM/CPL、組立図、解析条件・結果を収録。CPLはJLCPCBの公式フットプリント座標系に補正済みです。同梱のファイルを組で使用し、業者の通常実装プレビュー・在庫・DFM受理を確認して発注します。</p><div class="next-grid"><div><h3 data-i="checkedTitle">確認したこと</h3><ul><li data-i="checked1">EasyEDA PCB DRC：両版とも違反0</li><li data-i="checked2">回路図：致命的エラー0・エラー0。警告13件は全件分類済み、未分類0</li><li data-i="warningReview">警告13件の内訳：予約ネットPD_PG/TAB_SCL/TAB_SDAが3件、同名VBUS_PD/GNDの重複が2件、カスタムライブラリの販売属性が4グループ、未使用J4端子94本が4グループ。回路・端子照合で確認し、PoC用に受理しました。警告の抑制やDRCルールの緩和はしていません。</li><li data-i="checked3">部品・端子・ネット・移植後の配線を照合</li></ul></div><div><h3 data-i="pendingTitle">業者の受理・製造後の確認</h3><ul><li data-i="pending1">業者在庫、実装プレビュー、DFM、J1/JP1のTHT実装可否</li><li data-i="pending2">電源プラグ、手はんだJ3とTab5の嵌合、ボタン方向、筐体の実物適合</li><li data-i="pending3">Spark応募条件の確認と材料支援の個別承認</li></ul></div></div><div class="hero-actions"><a class="button primary" href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark" data-i="openRepo">リポジトリを開く ↗</a><a class="text-link" href="https://oshwlab.com/activities/easyeda-spark-2026?tab=2#P1" data-i="sparkSite">Spark公式サイト ↗</a></div><p class="muted" data-i="entryNote">この公開は参加登録・材料申請・採択を意味しません。支援は登録時の自動入金ではなく、設計・見積などの審査とクーポン承認を伴います。製造発注・支払いは未実施です。</p></section>
-</main><footer><a class="brand" href="#">Tab5 FPGA Carrier</a><span>Full / Lite A · EasyEDA Pro · LCSC first</span><a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">airpocket-soundman ↗</a></footer>
-<noscript><p>Please enable JavaScript to switch languages and view the BOM. Design files and reports are also available in the <a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">repository</a>.</p></noscript>
-</body></html>
+<main>
+<section class="band"><div class="in">
+<h2 lang="ja">8つのデモすべてが、CPU だけより速い</h2><h2 lang="en">All eight demos beat the CPU alone</h2>
+<p lang="ja">数字は、1秒に画面へ出た絵の枚数（FPS）です。</p><p lang="en">The numbers are pictures shown on the screen per second (FPS).</p>
+<div class="demos" id="demos"></div>
+<p class="note" lang="ja">測り方：実機1台、640×360、負荷は中、各8秒。CPU だけの値は、整数で計算する版と小数で計算する版の速い方です。棒の長さは、そのデモの中だけで比べられます。このページの絵と動画は、同じデモのプログラムを PC で描いたものです。実機の画面を撮ったものではありません。</p>
+<p class="note" lang="en">How I measured: one real unit, 640 × 360, medium load, 8 seconds per demo. The CPU figure is the faster of an integer version and a floating-point version. Compare bar lengths only within one demo. The pictures and the video on this page were drawn on a PC by the same demo programs. They are not photos of the device.</p>
+</div></section>
+
+<section class="band field"><div class="in">
+<h2 lang="ja">画面を帯に分けて、届いたそばから描く</h2><h2 lang="en">The screen is drawn strip by strip, as the commands arrive</h2>
+<p lang="ja">小さな端末の CPU だけでは、動きのある3Dは重くなります。そこで画素を塗る仕事を FPGA に渡し、CPU は形の座標計算と画面の表示に専念させました。</p>
+<p lang="en">Moving 3D scenes are heavy for the CPU of a small device. I handed the work of filling pixels to the FPGA, so the CPU can focus on calculating the shapes and updating the screen.</p>
+<div class="flow">
+<div class="end"><h3>Tab5</h3><p lang="ja">形の座標を計算し、帯ごとの描画の命令を 40 MHz で送ります。</p><p lang="en">Calculates the shapes and sends drawing commands for each strip at 40 MHz.</p></div>
+<div class="strips" id="strips" role="img" aria-label="高さ32画素の帯 / strips 32 pixels high"></div>
+<div class="end"><h3>FPGA</h3><p lang="ja">命令を受け取りながら高さ32画素の帯を塗り、圧縮して 32 MHz で返します。</p><p lang="en">Fills a strip 32 pixels high while the commands arrive, then compresses it and sends it back at 32 MHz.</p></div>
+</div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2 lang="ja">FPGA は、汎用にも専用にもできる</h2><h2 lang="en">An FPGA can be general-purpose or dedicated</h2>
+<p lang="ja">FPGA のアクセラレーターは回路を書き替えられます。いろいろな仕事をこなす汎用の計算機にも、特定のプログラムだけを受け持つ専用の計算機にもできます。この GPU は、両方の考え方の回路を1つの FPGA に載せています。</p>
+<p lang="en">The circuits of an FPGA accelerator can be rewritten. It can be a general-purpose calculator that handles many kinds of work, or a dedicated one built for a single program. This GPU puts circuits of both kinds on one FPGA.</p>
+<div class="two">
+<div><h3 lang="ja">どの絵にも使う、共通の回路</h3><h3 lang="en">Shared circuits for any picture</h3>
+<p lang="ja">三角形、半透明の三角形、点、線、四角形を描きます。三角形は画素ごとに前後を判定し、半透明は16段階の濃さで重ねます。6つのデモは、この共通の命令だけで1.5〜2.5倍になりました。</p>
+<p lang="en">They draw triangles, translucent triangles, points, lines and rectangles. Triangles get a depth test on every pixel, and translucent ones blend in 16 levels. Six demos reach 1.5 to 2.5 times with these shared commands alone.</p></div>
+<div><h3 lang="ja">フラクタルだけを計算する、専用の回路</h3><h3 lang="en">A dedicated circuit for fractals</h3>
+<p lang="ja">ジュリア集合とマンデルブロ集合は、画素ごとに同じ計算を何度も繰り返します。その計算だけの回路を作り、2.4〜2.6倍になりました。</p>
+<p lang="en">The Julia and Mandelbrot sets repeat the same calculation many times for every pixel. A circuit built only for that calculation reaches 2.4 to 2.6 times.</p></div>
+</div>
+<p style="margin-top:26px" lang="ja">既存の描画ライブラリ ShapoGFX のデモ「rig3d」も、49.0 FPS から 59.1 FPS（21%増）になります。猫の模様は CPU が描き、影と前後の判定を FPGA に任せる分担です。同じ場面を同じ枚数だけ描いて比べました。</p>
+<p style="margin-top:26px" lang="en">The GPU also helps an existing graphics library. In the "rig3d" demo of ShapoGFX, the CPU draws the cat's texture while the FPGA handles shadows and depth. It runs at 59.1 FPS, compared with 49.0 FPS on the CPU alone (21% faster). Both runs drew the same scenes and the same number of frames.</p>
+</div></section>
+
+<section class="band field"><div class="in">
+<h2 lang="ja">専用の計算機としての例：シェーダー</h2><h2 lang="en">As a dedicated accelerator: shaders</h2>
+<p lang="ja">水や氷のような質感は、画素ごとに長い計算をして色を決めます。この計算をシェーダーと呼びます。描画ライブラリ ShapoGFX のデモ「shader3d」のシェーダーだけを計算する回路を作り、同じ FPGA に入れ替えて動かしました。重い5種類は、CPU だけの約2.8〜3.3倍になりました。</p>
+<p lang="en">Looks such as water and ice need a long calculation to decide the color of every pixel. This calculation is called a shader. I built a circuit that only calculates the shaders of "shader3d", a demo of the ShapoGFX graphics library, and loaded it on the same FPGA. The five heavy shaders run at about 2.8 to 3.3 times the frame rate of the CPU alone.</p>
+<dl>
+<dt lang="ja">水</dt><dt lang="en">Water</dt><dd lang="ja">CPU だけで 12.5 FPS、専用の回路で 35.5 FPS（2.8倍）</dd><dd lang="en">12.5 FPS on the CPU alone, 35.5 FPS with the dedicated circuit (2.8×)</dd>
+<dt lang="ja">氷</dt><dt lang="en">Ice</dt><dd lang="ja">CPU だけで 11.2 FPS、専用の回路で 36.9 FPS（3.3倍）</dd><dd lang="en">11.2 FPS on the CPU alone, 36.9 FPS with the dedicated circuit (3.3×)</dd>
+<dt lang="ja">岩</dt><dt lang="en">Rock</dt><dd lang="ja">CPU だけで 15.3 FPS、専用の回路で 43.7 FPS（2.9倍）</dd><dd lang="en">15.3 FPS on the CPU alone, 43.7 FPS with the dedicated circuit (2.9×)</dd>
+<dt lang="ja">溶岩</dt><dt lang="en">Lava</dt><dd lang="ja">CPU だけで 16.0 FPS、専用の回路で 45.4 FPS（2.8倍）</dd><dd lang="en">16.0 FPS on the CPU alone, 45.4 FPS with the dedicated circuit (2.8×)</dd>
+<dt lang="ja">木</dt><dt lang="en">Wood</dt><dd lang="ja">CPU だけで 16.7 FPS、専用の回路で 46.5 FPS（2.8倍）</dd><dd lang="en">16.7 FPS on the CPU alone, 46.5 FPS with the dedicated circuit (2.8×)</dd>
+</dl>
+<p class="note" style="margin-top:24px" lang="ja">測り方：同じ実機、640×360、各300枚。計算の軽いアニメ調は、CPU だけの 40.7 FPS に対して専用の回路は 37.1 FPS でした。アプリは速い方を自動で選びます。絵は CPU の絵と完全には同じではなく、156場面を比べて、大きく違う画素は230,400画素のうち最大で642でした。</p>
+<p class="note" style="margin-top:24px" lang="en">How I measured: the same unit, 640 × 360, 300 frames each. The light toon shader ran at 40.7 FPS on the CPU alone and 37.1 FPS with the dedicated circuit, so the app picks the faster one by itself. The pictures are not exactly the same as those of the CPU. In 156 scenes, at most 642 of 230,400 pixels differed clearly.</p>
+<p class="note" lang="ja">この回路のファイルは、公開しているファイルに入っていません。</p>
+<p class="note" lang="en">The files of this circuit are not part of the published files.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2 lang="ja">専用の計算機としての例：人物検出</h2><h2 lang="en">As a dedicated accelerator: person detection</h2>
+<p lang="ja">同じ1台の FPGA に、人物検出だけを計算する回路を入れました。YOLO のモデルの計算（入力 128×160）を全部 FPGA が行い、カメラ、画像の縮小、枠の計算、表示は CPU が行います。描画の回路とは入れ替えて使います。</p>
+<p lang="en">I loaded a circuit that only does person detection on the same FPGA. The FPGA runs the whole YOLO model (128 × 160 input), while the CPU handles the camera, image scaling, box calculation and display. This circuit takes the place of the graphics circuits.</p>
+<dl>
+<dt lang="ja">1枚の計算</dt><dt lang="en">Calculation per picture</dt><dd lang="ja">CPU だけで 81.3 ms、FPGA で 16.2 ms。16.2 ms は、FPGA の中の計算だけの時間です</dd><dd lang="en">81.3 ms on the CPU alone, 16.2 ms on the FPGA. The 16.2 ms covers only the calculation inside the FPGA</dd>
+<dt lang="ja">送りと受け取りも含めた1枚</dt><dt lang="en">Per picture with transfers</dt><dd lang="ja">画像を送り、計算し、結果を受け取るまでを1枚ずつ行うと、FPGA の版は 25.2 ms です</dd><dd lang="en">25.2 ms on the FPGA version when each picture is sent, calculated and read back one at a time</dd>
+<dt lang="ja">カメラから画面まで</dt><dt lang="en">Camera to screen</dt><dd lang="ja">CPU だけで 11.2 FPS、FPGA の版で 25.0 FPS</dd><dd lang="en">11.2 FPS on the CPU alone, 25.0 FPS on the FPGA version</dd>
+<dt lang="ja">正しさ</dt><dt lang="en">Correctness</dt><dd lang="ja">写真40枚で、FPGA の出力が CPU の版と一致しました</dd><dd lang="en">On 40 photos, the FPGA output matched the CPU version</dd>
+</dl>
+<p class="note" style="margin-top:24px" lang="ja">比べ方の注意：カメラの2つの版は、表示する範囲と画像の縮小の方法が違います。25.0 FPS は計算ではなく、画面を90度回す処理で決まっています。CPU だけの値は、メモリの設定を5通り試した中で一番速いものです。FPGA の版で、カメラに写った人に枠が出るところは、まだ確かめていません。</p>
+<p class="note" style="margin-top:24px" lang="en">Notes on the comparison: the two camera versions differ in the displayed area and in how the image is scaled. The 25.0 FPS is set by rotating the screen 90 degrees, not by the calculation. The CPU figures are the fastest of five memory settings that I tried. I have not yet checked that boxes appear on people seen by the camera in the FPGA version.</p>
+<p class="note" lang="ja">モデルは PINTO0309 さんの YOLOv9-N Wholebody25（GPL-3.0）です。モデルと、この回路のファイルは、公開しているファイルに入っていません。</p>
+<p class="note" lang="en">The model is YOLOv9-N Wholebody25 by PINTO0309 (GPL-3.0). The model and the files of this circuit are not part of the published files.</p>
+</div></section>
+
+<section class="band dark"><div class="in">
+<h2 lang="ja">絵が正しく、止まらないことも確かめた</h2><h2 lang="en">The pictures are right, and it keeps running</h2>
+<div class="facts">
+<div><strong>24 / 24</strong><p lang="ja">止めた絵を CPU の絵と比べ、24枚とも全画素が一致しました。</p><p lang="en">Still pictures match the CPU version on every pixel, all 24 of them.</p></div>
+<div><strong lang="ja">最大7画素</strong><strong lang="en">7 pixels at most</strong><p lang="ja">動いている途中の絵を45枚比べたときの違いです。1枚は230,400画素です。</p><p lang="en">The largest difference among 45 pictures taken in motion. One picture has 230,400 pixels.</p></div>
+<div><strong lang="ja">誤り0</strong><strong lang="en">0 errors</strong><p lang="ja">街とロボットを続けて約99分動かし、289,199枚を描いて、通信の誤りは0でした。ダンサーも400秒動かし、誤りは0でした。</p><p lang="en">City and then Robot ran for about 99 minutes in total and drew 289,199 frames with no link errors. Dancer also ran for 400 seconds with none.</p></div>
+</div>
+</div></section>
+
+<section class="band"><div class="in">
+<h2 lang="ja">手元で比べられて、部品は外して使い回せる</h2><h2 lang="en">Compare it yourself, and reuse the parts</h2>
+<div class="two">
+<div><h3 lang="ja">画面で切り替えて比べる</h3><h3 lang="en">Switch and compare on the screen</h3>
+<p lang="ja">アプリの画面で、CPU だけと FPGA 併用を切り替え、FPS を測れます。FPGA につながらないときは、CPU で描き続ける作りです。</p>
+<p lang="en">On the app screen you can switch between the CPU alone and the FPGA, and measure the FPS. If the FPGA is not connected, the app is built to go on drawing with the CPU.</p></div>
+<div><h3 lang="ja">足すのは基板1枚</h3><h3 lang="en">One board to add</h3>
+<p lang="ja">市販の Tab5 と Tang Primer 20K Core を、自作の基板1枚でつなぎます。基板、回路、アプリのファイルを公開しているので、直して使えます。</p>
+<p lang="en">One homemade board connects two ready-made products, the Tab5 and the Tang Primer 20K Core. The board, circuit and app files are open, so you can change them for your own use.</p></div>
+<div><h3 lang="ja">外して別の用途に使える</h3><h3 lang="en">Parts you can use again</h3>
+<p lang="ja">Tab5 も FPGA のモジュールも、コネクタで基板につながります。はんだ付けしないので、外して別の用途に使えます。</p>
+<p lang="en">The Tab5 and the FPGA module both plug into connectors on the board. They are not soldered, so you can take them off and use them for something else.</p></div>
+<div><h3 lang="ja">回路を書き替えて、同じ1台を使い続ける</h3><h3 lang="en">New circuits on the same unit</h3>
+<p lang="ja">描画、シェーダー、人物検出の回路は、同じ1台を書き替えて動かしました。基板の配線の誤りも、作り直さず、手で直して使っています。</p>
+<p lang="en">The circuits for graphics, shaders and person detection all ran on the same unit, one after another. A wiring mistake on the board was also fixed by hand instead of making a new board.</p></div>
+</div>
+</div></section>
+
+<section class="band field"><div class="in">
+<h2 lang="ja">同じものを作るためのファイル</h2><h2 lang="en">Files to build your own</h2>
+<p lang="ja">回路、アプリ、基板のファイルを <a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">GitHub</a> に置いています。自作の部分は MIT License です。以前の基板 r4 の資料と解析は、<a href="r4.html">r4 のページ</a>に残しています。</p>
+<p lang="en">The circuits, the app and the board files are on <a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">GitHub</a>. My own work is under the MIT License. The documents and simulations of the earlier r4 board are kept on <a href="r4.html">the r4 page</a>.</p>
+<dl>
+<dt lang="ja">端末</dt><dt lang="en">Device</dt><dd>M5Stack Tab5 (ESP32-P4)</dd>
+<dt>FPGA</dt><dd>Tang Primer 20K (Gowin GW2A-18)</dd>
+<dt lang="ja">つなぐ基板</dt><dt lang="en">Carrier board</dt><dd lang="ja">自作の4層基板、125×78 mm。EasyEDA Pro のプロジェクト、製造データ、部品表</dd><dd lang="en">My own 4-layer board, 125 × 78 mm: EasyEDA Pro project, manufacturing files, parts list</dd>
+<dt lang="ja">通信</dt><dt lang="en">Link</dt><dd lang="ja">8ビットの並列。命令と返事に CRC つき</dd><dd lang="en">8-bit parallel, with a CRC on every list and reply</dd>
+<dt lang="ja">回路</dt><dt lang="en">Circuits</dt><dd>Verilog, Gowin EDA</dd>
+<dt lang="ja">アプリ</dt><dt lang="en">App</dt><dd>C++, ESP-IDF 5.5.2</dd>
+</dl>
+<p style="margin-top:24px" lang="ja">公開する基板の版は r5m です。r5m はまだ製作していません。測定に使った実物は1つ前の版で、スイッチの配線を手で直してあります。r5m には、同じスイッチの配線の修正が入っています。</p>
+<p style="margin-top:24px" lang="en">The published board is revision r5m, which has not been manufactured yet. The unit I measured uses the previous revision, with the wiring of one switch corrected by hand. Revision r5m includes a fix for the same switch.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2 lang="ja">次は、計算の中身も書き替えられる GPU へ</h2><h2 lang="en">Next: a GPU whose calculations can be rewritten too</h2>
+<ol lang="ja">
+<li><b>命令で書き替えられる計算回路：</b> 画素ごとの計算を、Tab5 から送る命令列で書き替えられる汎用の回路です。実機で動き、フラクタル専用の回路と比べて、マンデルブロ集合は 5.3 から 8.6 FPS に、ジュリア集合は 8.0 から 11.8 FPS になりました。止めた絵69枚は CPU の絵と一致しました。公開しているファイルは、この1つ前の回路です。次はこの回路に入れ替えます。</li>
+<li><b>GPGPU：</b> 描画の回路でも、結果を数値で返し、FPGA ボードの DDR3 メモリ（128 MB）をデータの置き場にして、絵以外の計算に使えるようにします。人物検出の専用回路では、DDR3 にモデルを置き、結果を数値で返すところまで動いています。</li>
+<li><b>Tab5 の Linux の画面：</b> 窓やボタンのある画面を加え、描画を FPGA に任せる構想です。</li>
+</ol>
+<ol lang="en">
+<li><b>A circuit programmed by instructions:</b> a general-purpose circuit whose per-pixel calculation is rewritten with a list of instructions sent from the Tab5. It runs on the real unit. Compared with the dedicated fractal circuit, the Mandelbrot set went from 5.3 to 8.6 FPS and the Julia set from 8.0 to 11.8 FPS. All 69 still pictures match the CPU version. The published files hold the circuits before this one, and moving to the new circuit comes next.</li>
+<li><b>GPGPU:</b> let the graphics circuits return numbers and keep data in the DDR3 memory on the FPGA module (128 MB), so they can do work other than graphics. The person detection circuit already keeps its model in DDR3 and returns numbers.</li>
+<li><b>A Linux desktop on the Tab5:</b> add windows and buttons, with the FPGA doing the drawing.</li>
+</ol>
+</div></section>
+</main>
+<footer><div class="in">
+<p lang="ja">ShapoGFX（MIT License）と ESP-IDF の通信部品（Apache License 2.0）は、手を入れて同梱しています。M5Stack、Tab5、Tang Primer、Gowin、Espressif、EasyEDA は各社の名前で、この作品は各社と提携していません。</p>
+<p lang="en">Modified copies of ShapoGFX (MIT License) and the ESP-IDF PARLIO driver (Apache License 2.0) are included. M5Stack, Tab5, Tang Primer, Gowin, Espressif and EasyEDA are names of their owners. This project is not affiliated with them.</p>
+</div></footer>
+<script>
+// Links to sections of the earlier page keep working.
+if(/^#(purpose|design|simulation|bom)$/.test(location.hash))location.replace('r4.html'+location.hash);
+{
+const d=[['city','街','City',17.1,43.0,'2.5'],['robot','ロボット','Robot',25.9,55.4,'2.1'],['dancer','ダンサー','Dancer',25.2,53.4,'2.1'],['fluid','流体','Fluid',17.8,34.0,'1.9'],['cubes','立方体','Cubes',42.3,66.7,'1.6'],['wireframe','ワイヤーフレーム','Wireframe',47.6,69.9,'1.5'],['julia','ジュリア集合','Julia set',3.5,9.1,'2.6'],['mandelbrot','マンデルブロ集合','Mandelbrot set',2.2,5.5,'2.4']];
+const two=(j,e)=>`<span lang="ja">${j}</span><span lang="en">${e}</span>`;
+const row=(c,j,e,v,m)=>`<div class="row ${c}"><span>${two(j,e)}</span><i style="width:${v/m*100}%"></i><span>${v.toFixed(1)}</span></div>`;
+document.getElementById('demos').innerHTML=d.map(([k,j,e,c,f,x])=>{const m=f>20?70:10;return `<article class="demo"><img src="img/${k}.png" width="640" height="360" loading="lazy" alt="${j} / ${e}"><h3>${two(j,e)}<b>${two(x+'倍',x+'×')}</b></h3>${row('','CPU だけ','CPU only',c,m)}${row('f','FPGA 併用','With FPGA',f,m)}</article>`}).join('');
+document.getElementById('strips').innerHTML=[0,1,2,3,4,5,6,7].map(i=>`<div class="${i<5?'':i==5?'now':'todo'}" style="${i<6?`background-position:50% ${i/7*100}%`:''}"></div>`).join('');
+const r=document.documentElement,v=document.getElementById('v'),p=document.getElementById('play'),l=document.getElementById('lang');
+const label=()=>{const ja=r.dataset.lang=='ja';l.textContent=ja?'English':'日本語';p.textContent=v.paused?(ja?'動画を再生':'Play video'):(ja?'動画を止める':'Pause video')};
+const set=x=>{r.dataset.lang=x;r.lang=x;label()};
+l.onclick=()=>{const x=r.dataset.lang=='ja'?'en':'ja';set(x);try{localStorage.lang=x}catch{}};
+p.onclick=()=>{v.paused?v.play().catch(()=>{}):v.pause()};
+v.onplay=v.onpause=label;
+let s=null;try{s=localStorage.lang}catch{}
+const h=location.hash.slice(1);
+set(h=='ja'||h=='en'?h:s=='ja'||s=='en'?s:(navigator.language||'').startsWith('ja')?'ja':'en');
+if(matchMedia('(prefers-reduced-motion:reduce)').matches){v.removeAttribute('autoplay');v.pause()}
+label();
+}
+</script>
+</body>
+</html>

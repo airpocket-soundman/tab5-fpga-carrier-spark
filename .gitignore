@@ -4,3 +4,8 @@ node_modules/
 __pycache__/
 *.pyc
 .env
+/firmware/build/
+/firmware/managed_components/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+/fpga/impl/

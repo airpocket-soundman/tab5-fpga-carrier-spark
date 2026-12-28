@@ -1,0 +1,676 @@
+--- a/src/parlio_common.c
++++ b/src/parlio_common.c
+@@ -35,0 +36 @@
++            parlio_dock_count_group_reset();
+--- a/src/parlio_priv.h
++++ b/src/parlio_priv.h
+@@ -24,0 +25 @@
++#include "driver/parlio_dock_guard.h"
+@@ -188,0 +190 @@
++    bool dock_dma_stopped; // successful public stop/reset, false before GDMA start
+@@ -229,0 +232,7 @@
++
++/* Project-local counter hook for actual shared-group reset. */
++void parlio_dock_count_group_reset(void);
++
++// Only the owned-operation implementation can create/activate a guard. Claim
++// authorizes one immutable TX restore; it is not a reusable idle-state cache.
++bool parlio_dock_guard_claim_restore(parlio_dock_pair_guard_t guard,const void *tx_base);
+--- a/src/parlio_rx.c
++++ b/src/parlio_rx.c
+@@ -0,0 +1,3 @@
++#include "driver/parlio_dock_phase.h"
++#include "driver/parlio_tx.h"
++#include "driver/parlio_dock_layout.h"
+@@ -12,0 +16,4 @@
++#if CONFIG_IDF_TARGET_ESP32P4
++#include "hal/axi_dma_ll.h"
++#include "hal/gdma_ll.h"
++#endif
+@@ -70,0 +78,2 @@
++    int dock_dma_global_group, dock_dma_group, dock_dma_channel;
++    uint32_t dock_dma_irq_enable;
+@@ -71,0 +81,6 @@
++    size_t                          dock_block,dock_nodes;
++    bool                            dock_mounted;
++    void (*dock_before_start)(void *);
++    void *dock_start_context;
++    volatile bool dock_dma_stopped;
++    bool dock_phase_override,dock_sample_positive,dock_phase_verified;
+@@ -122,0 +138,151 @@
++/* Project-local singleton ownership guard; callers serialize allocation/reset. */
++static parlio_dock_counters_t s_dock_counts;
++static void IRAM_ATTR dock_count(unsigned index, uint64_t amount)
++{
++    portENTER_CRITICAL_SAFE(&s_rx_spinlock);
++    s_dock_counts.value[index] += amount;
++    portEXIT_CRITICAL_SAFE(&s_rx_spinlock);
++}
++void parlio_rx_dock_get_counters(parlio_dock_counters_t *out)
++{
++    if (!out) return;
++    portENTER_CRITICAL_SAFE(&s_rx_spinlock);
++    *out = s_dock_counts;
++    portEXIT_CRITICAL_SAFE(&s_rx_spinlock);
++}
++void parlio_dock_count_group_reset(void) { dock_count(PARLIO_DOCK_GROUP_APB_RESETS, 1); }
++static esp_err_t IRAM_ATTR dock_cache_sync(void *address, size_t length, int flags)
++{
++    const bool from_cache = (flags & ESP_CACHE_MSYNC_FLAG_DIR_C2M) != 0;
++    dock_count(from_cache ? PARLIO_DOCK_CACHE_C2M_CALLS : PARLIO_DOCK_CACHE_M2C_CALLS, 1);
++    dock_count(from_cache ? PARLIO_DOCK_CACHE_C2M_BYTES : PARLIO_DOCK_CACHE_M2C_BYTES, length);
++    esp_err_t result = esp_cache_msync(address, length, flags);
++    if (result != ESP_OK) dock_count(PARLIO_DOCK_CACHE_ERRORS, 1);
++    return result;
++}
++
++bool parlio_rx_dock_layout(parlio_rx_unit_handle_t unit,parlio_rx_dock_layout_t *out) {
++    if(!unit || !out)return false;
++    *out=(parlio_rx_dock_layout_t){0};out->allocated=unit->desc_num;out->mounted=unit->dock_mounted;out->block_size=unit->dock_block;out->node_count=unit->dock_nodes?unit->dock_nodes:unit->desc_num;
++    if(!unit->dock_mounted)return true;
++    const unsigned count=unit->dock_block?unit->dock_nodes:unit->desc_num;
++    if(count>8)return false;
++    if(!out->block_size)out->block_size=unit->dma_descs[0]->dw0.size;
++    out->linked=true;out->contiguous=true;
++    uintptr_t end=(uintptr_t)unit->dma_descs[0]->buffer;
++    for(unsigned i=0;i<count;i++) {
++        parlio_dma_desc_t *d=unit->dma_descs[i];out->sizes[i]=d->dw0.size;out->buffers[i]=(uintptr_t)d->buffer;out->next[i]=(uintptr_t)d->next;out->total_bytes+=d->dw0.size;
++        if((uintptr_t)d->buffer!=end)out->contiguous=false;
++        end=(uintptr_t)d->buffer+d->dw0.size;
++        if(d->next!=unit->dma_descs[(i+1)%count])out->linked=false;
++    }
++    return true;
++}
++
++bool parlio_rx_unit_dock_exclusive(parlio_rx_unit_handle_t rx_unit)
++{
++    if (!rx_unit) return false;
++    parlio_group_t *group = rx_unit->base.group;
++    bool exclusive = true, found = false;
++    portENTER_CRITICAL(&group->spinlock);
++    for (unsigned i = 0; i < SOC_PARLIO_TX_UNITS_PER_GROUP; ++i) {
++        if (group->tx_units[i]) exclusive = false;
++    }
++    for (unsigned i = 0; i < SOC_PARLIO_RX_UNITS_PER_GROUP; ++i) {
++        if (group->rx_units[i] == &rx_unit->base) found = true;
++        else if (group->rx_units[i]) exclusive = false;
++    }
++    portEXIT_CRITICAL(&group->spinlock);
++    return exclusive && found;
++}
++
++bool parlio_rx_dock_snapshot(parlio_rx_unit_handle_t rx_unit, parlio_rx_dock_snapshot_t *out)
++{
++    if (!rx_unit || !out) return false;
++    memset(out, 0, sizeof(*out));
++#if CONFIG_IDF_TARGET_ESP32P4
++    axi_dma_dev_t *hw = AXI_DMA_LL_GET_HW(rx_unit->dock_dma_group);
++    const unsigned channel = rx_unit->dock_dma_channel;
++    portENTER_CRITICAL_SAFE(&s_rx_spinlock);
++    out->global_group = rx_unit->dock_dma_global_group;out->local_group = rx_unit->dock_dma_group;out->channel = channel;
++    out->irq_raw = axi_dma_ll_rx_get_interrupt_status(hw, channel, true);
++    out->irq_masked = axi_dma_ll_rx_get_interrupt_status(hw, channel, false);
++    out->prefetched_desc = axi_dma_ll_rx_get_prefetched_desc_addr(hw, channel);
++    out->prefetched_bf0 = hw->in[channel].conf.in_dscr_bf0.val;out->prefetched_bf1 = hw->in[channel].conf.in_dscr_bf1.val;
++    out->fifo_status = hw->in[channel].conf.infifo_status.val;out->channel_state = hw->in[channel].conf.in_state.val;
++    out->inlink1 = hw->in[channel].conf.in_link1.val;out->inlink2 = hw->in[channel].conf.in_link2.val;
++    out->success_eof_desc = axi_dma_ll_rx_get_success_eof_desc_addr(hw, channel);
++    out->error_eof_desc = axi_dma_ll_rx_get_error_eof_desc_addr(hw, channel);
++    out->desc_idle = axi_dma_ll_rx_is_desc_fsm_idle(hw, channel);
++    out->software_desc = (uint32_t)(uintptr_t)rx_unit->curr_desc;
++    for (unsigned i = 0; i < 2 && i < rx_unit->desc_num; ++i) {
++        parlio_dma_desc_t *d = rx_unit->dma_descs[i];
++        out->desc_address[i] = (uint32_t)(uintptr_t)d;out->desc_owner[i] = d->dw0.owner;
++        out->desc_length[i] = d->dw0.length;out->desc_size[i] = d->dw0.size;
++        out->desc_next[i] = (uint32_t)(uintptr_t)d->next;out->desc_buffer[i] = (uint32_t)(uintptr_t)d->buffer;
++    }
++    out->captured = 1;
++    portEXIT_CRITICAL_SAFE(&s_rx_spinlock);
++    return true;
++#else
++    return false;
++#endif
++}
++
++bool parlio_rx_dock_snapshot_stopped(parlio_rx_unit_handle_t rx_unit, parlio_rx_dock_snapshot_t *out)
++{
++    if (!rx_unit || !out || rx_unit->is_enabled) return false;
++#if SOC_CACHE_INTERNAL_MEM_VIA_L1CACHE
++    for (unsigned i = 0; i < 2 && i < rx_unit->desc_num; ++i) {
++        if (dock_cache_sync(rx_unit->dma_descs[i], rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_M2C) != ESP_OK) return false;
++    }
++#endif
++    return parlio_rx_dock_snapshot(rx_unit, out);
++}
++
++bool parlio_rx_dock_irq_pending(parlio_rx_unit_handle_t rx_unit)
++{
++#if CONFIG_IDF_TARGET_ESP32P4
++    if (!rx_unit) return false;
++    return axi_dma_ll_rx_get_interrupt_status(AXI_DMA_LL_GET_HW(rx_unit->dock_dma_group), rx_unit->dock_dma_channel, false) != 0;
++#else
++    return false;
++#endif
++}
++
++esp_err_t parlio_rx_unit_dock_input_inversion(parlio_rx_unit_handle_t unit,bool inverted){(void)unit;(void)inverted;return ESP_ERR_NOT_SUPPORTED;}
++esp_err_t parlio_rx_unit_dock_sample_edge(parlio_rx_unit_handle_t unit,parlio_sample_edge_t edge){
++    if(!unit || unit->is_enabled || !unit->cfg.flags.free_clk || !parlio_rx_unit_dock_exclusive(unit) || (edge!=PARLIO_SAMPLE_EDGE_NEG && edge!=PARLIO_SAMPLE_EDGE_POS))return ESP_ERR_INVALID_STATE;
++    unit->dock_phase_override=true;unit->dock_sample_positive=edge==PARLIO_SAMPLE_EDGE_POS;unit->dock_phase_verified=false;return ESP_OK;
++}
++bool parlio_rx_unit_dock_phase_verified(parlio_rx_unit_handle_t unit){return unit && unit->dock_phase_verified;}
++static void IRAM_ATTR parlio_rx_dock_reset_dma(parlio_rx_unit_handle_t rx_unit)
++{
++    if (!rx_unit->cfg.flags.free_clk) return;
++    /* Peripheral clock is stopped. Mask only this owned RX channel; mounting
++       below performs cache maintenance outside a CPU critical section. */
++#if CONFIG_IDF_TARGET_ESP32P4
++    axi_dma_dev_t *hw = AXI_DMA_LL_GET_HW(rx_unit->dock_dma_group);
++    portENTER_CRITICAL_SAFE(&s_rx_spinlock);
++    rx_unit->dock_dma_irq_enable = hw->in[rx_unit->dock_dma_channel].intr.ena.val;
++    axi_dma_ll_rx_enable_interrupt(hw, rx_unit->dock_dma_channel, UINT32_MAX, false);
++    portEXIT_CRITICAL_SAFE(&s_rx_spinlock);
++#endif
++    dock_count(PARLIO_DOCK_GDMA_RESET_CALLS, 1);
++    gdma_reset(rx_unit->dma_chan);
++#if CONFIG_IDF_TARGET_ESP32P4
++    axi_dma_ll_rx_clear_interrupt_status(hw, rx_unit->dock_dma_channel, UINT32_MAX);
++#endif
++}
++
++static void IRAM_ATTR parlio_rx_dock_reset_done(parlio_rx_unit_handle_t rx_unit)
++{
++#if CONFIG_IDF_TARGET_ESP32P4
++    if (!rx_unit->cfg.flags.free_clk) return;
++    axi_dma_dev_t *hw = AXI_DMA_LL_GET_HW(rx_unit->dock_dma_group);
++    portENTER_CRITICAL_SAFE(&s_rx_spinlock);
++    hw->in[rx_unit->dock_dma_channel].intr.ena.val = rx_unit->dock_dma_irq_enable;
++    portEXIT_CRITICAL_SAFE(&s_rx_spinlock);
++#endif
++}
++
+@@ -124,0 +291 @@
++    dock_count(PARLIO_DOCK_DESCRIPTOR_MOUNTS, 1);
+@@ -127,0 +295 @@
++    dock_count(PARLIO_DOCK_COPY_BYTES, sizeof(parlio_rx_transaction_t));
+@@ -141,0 +310 @@
++    if (rx_unit->dock_block) { desc_num=rx_unit->dock_nodes; }
+@@ -159,0 +329 @@
++        if (rx_unit->dock_block) { mount_size=rx_unit->dock_block; }
+@@ -173 +343 @@
+-        esp_cache_msync(p_desc[i], rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
++        dock_cache_sync(p_desc[i], rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+@@ -177,0 +348 @@
++    rx_unit->dock_mounted=true;
+@@ -187,0 +359,2 @@
++    if(rx_unit->dock_phase_override){rx_unit->dock_phase_verified=parlio_dock_phase_matches(rx_unit->dock_sample_positive,hal->regs->rx_clk_cfg.rx_clk_i_inv,hal->regs->rx_clk_cfg.rx_clk_o_inv); }
++
+@@ -313,0 +487 @@
++    dock_count(event_data->flags.abnormal_eof ? PARLIO_DOCK_ERROR_EOF : PARLIO_DOCK_NORMAL_EOF, 1);
+@@ -351,0 +526 @@
++            parlio_rx_dock_reset_dma(rx_unit);
+@@ -352,0 +528,2 @@
++            dock_count(PARLIO_DOCK_GDMA_START_CALLS, 1);
++            rx_unit->dock_dma_stopped=false;
+@@ -353,0 +531 @@
++            parlio_rx_dock_reset_done(rx_unit);
+@@ -383,0 +562 @@
++    dock_count(PARLIO_DOCK_DESCRIPTOR_DONE, 1);
+@@ -388,2 +567,2 @@
+-    ret |= esp_cache_msync((void *)finished_desc, rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+-    ret |= esp_cache_msync((void *)(finished_desc->buffer), finished_desc->dw0.size, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
++    ret |= dock_cache_sync((void *)finished_desc, rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
++    ret |= dock_cache_sync((void *)(finished_desc->buffer), finished_desc->dw0.size, ESP_CACHE_MSYNC_FLAG_DIR_M2C);
+@@ -404,0 +584 @@
++        dock_count(PARLIO_DOCK_COPY_BYTES, evt_data.recv_bytes);
+@@ -429,0 +610 @@
++    if (rx_unit->dock_block) { desc_num=rx_unit->dock_nodes; }
+@@ -442 +623 @@
+-        esp_cache_msync(rx_unit->dma_descs[i], rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
++        dock_cache_sync(rx_unit->dma_descs[i], rx_unit->desc_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+@@ -470,0 +652,12 @@
++#if CONFIG_IDF_TARGET_ESP32P4
++    ESP_RETURN_ON_ERROR(gdma_get_group_channel_id(rx_unit->dma_chan, &rx_unit->dock_dma_global_group,
++                                                &rx_unit->dock_dma_channel), TAG, "identify owned RX DMA failed");
++    /* Public GDMA IDs span both buses. AXI LL expects a bus-local ID,
++       exactly as gdma_hal_axi.c::gdma_hal_init does. */
++    rx_unit->dock_dma_group = rx_unit->dock_dma_global_group - GDMA_LL_AXI_GROUP_START_ID;
++    ESP_RETURN_ON_FALSE(rx_unit->dock_dma_group >= 0 &&
++                        rx_unit->dock_dma_group < GDMA_LL_AXI_NUM_GROUPS &&
++                        rx_unit->dock_dma_channel >= 0 &&
++                        rx_unit->dock_dma_channel < GDMA_LL_AXI_PAIRS_PER_GROUP,
++                        ESP_ERR_INVALID_STATE, TAG, "owned RX channel is not valid AXI GDMA");
++#endif
+@@ -613,0 +807 @@
++    ESP_RETURN_ON_FALSE(parlio_dock_layout_valid(config->dock_block_size,config->dock_node_count,config->max_recv_size),ESP_ERR_INVALID_ARG,TAG,"invalid project ring layout");
+@@ -640,0 +835 @@
++    unit->dock_block=config->dock_block_size;unit->dock_nodes=config->dock_node_count;
+@@ -644,0 +840 @@
++    dock_count(PARLIO_DOCK_COPY_BYTES, sizeof(parlio_rx_unit_config_t));
+@@ -655,0 +852 @@
++    unit->dock_dma_stopped=true;
+@@ -659,0 +857 @@
++    dock_count(PARLIO_DOCK_CORE_RESETS, 1);
+@@ -660,0 +859 @@
++    dock_count(PARLIO_DOCK_FIFO_RESETS, 1);
+@@ -707,0 +907,44 @@
++// Called only with the module's single transport owner. The driver mutex
++// excludes receive/enable/disable and the semaphore proves ISR completion.
++static bool parlio_rx_dock_idle_locked(parlio_rx_unit_handle_t unit)
++{
++    if (!unit->dock_dma_stopped || unit->is_enabled || unit->curr_trans.delimiter ||
++        uxQueueMessagesWaiting(unit->trans_que) != 0) return false;
++    if (xSemaphoreTake(unit->trans_sem, 0) != pdTRUE) return false;
++    xSemaphoreGive(unit->trans_sem);
++    return true;
++}
++
++esp_err_t parlio_rx_unit_dock_start_observer(parlio_rx_unit_handle_t unit,void (*observer)(void *),void *context){
++    if(!unit)return ESP_ERR_INVALID_ARG;
++    xSemaphoreTake(unit->mutex,portMAX_DELAY);
++    esp_err_t result=ESP_ERR_INVALID_STATE;
++    if(parlio_rx_dock_idle_locked(unit)){unit->dock_before_start=observer;unit->dock_start_context=context;result=ESP_OK;}
++    xSemaphoreGive(unit->mutex);return result;
++}
++
++bool parlio_rx_unit_dock_idle(parlio_rx_unit_handle_t unit)
++{
++    if (!unit) return false;
++    xSemaphoreTake(unit->mutex, portMAX_DELAY);
++    bool idle = parlio_rx_dock_idle_locked(unit);
++    xSemaphoreGive(unit->mutex);
++    return idle;
++}
++
++esp_err_t parlio_rx_soft_delimiter_dock_length(parlio_rx_unit_handle_t unit,
++    parlio_rx_delimiter_handle_t delimiter, size_t length)
++{
++    if (!unit || !delimiter || !length || length > unit->max_recv_size ||
++        length > PARLIO_LL_RX_MAX_BYTES_PER_FRAME) return ESP_ERR_INVALID_ARG;
++    xSemaphoreTake(unit->mutex, portMAX_DELAY);
++    esp_err_t result = ESP_ERR_INVALID_STATE;
++    if (delimiter->mode == PARLIO_RX_SOFT_MODE && !delimiter->under_using &&
++        parlio_rx_dock_idle_locked(unit)) {
++        delimiter->eof_data_len = length;
++        result = ESP_OK;
++    }
++    xSemaphoreGive(unit->mutex);
++    return result;
++}
++
+@@ -726,0 +970 @@
++        dock_count(PARLIO_DOCK_FIFO_RESETS, 1);
+@@ -747,0 +992 @@
++        parlio_rx_dock_reset_dma(rx_unit);
+@@ -748,0 +994,2 @@
++        dock_count(PARLIO_DOCK_GDMA_START_CALLS, 1);
++        rx_unit->dock_dma_stopped=false;
+@@ -749,0 +997 @@
++        parlio_rx_dock_reset_done(rx_unit);
+@@ -774 +1022,2 @@
+-    gdma_stop(rx_unit->dma_chan);
++    ret=gdma_stop(rx_unit->dma_chan);
++    rx_unit->dock_dma_stopped=ret==ESP_OK;
+@@ -934,0 +1184,2 @@
++        ESP_RETURN_ON_FALSE(!rx_unit->dock_phase_override || rx_unit->dock_phase_verified,ESP_ERR_INVALID_STATE,TAG,"Dock SDK sample-edge register pair mismatch");
++        parlio_rx_dock_reset_dma(rx_unit);
+@@ -937,0 +1189,2 @@
++        dock_count(PARLIO_DOCK_GDMA_START_CALLS, 1);
++        rx_unit->dock_dma_stopped=false;
+@@ -938,0 +1192 @@
++        parlio_rx_dock_reset_done(rx_unit);
+@@ -939,0 +1194 @@
++            if(rx_unit->dock_before_start)rx_unit->dock_before_start(rx_unit->dock_start_context);
+@@ -960,0 +1216 @@
++    ESP_RETURN_ON_FALSE(!rx_unit->dock_block || (recv_cfg->flags.partial_rx_en && !recv_cfg->flags.indirect_mount && parlio_dock_layout_count(rx_unit->dock_block,rx_unit->dock_nodes,payload_size)),ESP_ERR_INVALID_ARG,TAG,"fixed layout requires exact direct infinite ring");
+@@ -1050,0 +1307 @@
++    dock_count(PARLIO_DOCK_COPY_BYTES, sizeof(parlio_rx_event_callbacks_t));
+@@ -1055,0 +1313,80 @@
++
++bool parlio_rx_unit_dock_pair(parlio_rx_unit_handle_t rx_unit,const void *tx_base) {
++    if(!rx_unit || !tx_base)return false;
++    parlio_group_t *group=rx_unit->base.group;
++    bool found_rx=false,found_tx=false,other=false;
++    portENTER_CRITICAL(&group->spinlock);
++    for(unsigned i=0;i<SOC_PARLIO_RX_UNITS_PER_GROUP;i++) {
++        if(group->rx_units[i]==&rx_unit->base)found_rx=true;
++        else if(group->rx_units[i])other=true;
++    }
++    for(unsigned i=0;i<SOC_PARLIO_TX_UNITS_PER_GROUP;i++) {
++        if(group->tx_units[i]==tx_base)found_tx=true;
++        else if(group->tx_units[i])other=true;
++    }
++    portEXIT_CRITICAL(&group->spinlock);
++    return found_rx && found_tx && !other;
++}
++
++// TX base is its first SDK struct member. Validate exact group membership
++// before using it as a handle. Never admit an unrelated or merely allocated TX.
++bool parlio_rx_unit_dock_idle_pair(parlio_rx_unit_handle_t unit,const void *tx_base) {
++    return parlio_rx_unit_dock_pair(unit,tx_base) &&
++        parlio_tx_unit_dock_idle((parlio_tx_unit_handle_t)tx_base) && parlio_rx_unit_dock_idle(unit);
++}
++esp_err_t parlio_rx_unit_dock_sample_edge_pair(parlio_rx_unit_handle_t unit,const void *tx_base,parlio_sample_edge_t edge) {
++    if(!parlio_rx_unit_dock_idle_pair(unit,tx_base) || !unit->cfg.flags.free_clk ||
++       (edge!=PARLIO_SAMPLE_EDGE_NEG && edge!=PARLIO_SAMPLE_EDGE_POS))return ESP_ERR_INVALID_STATE;
++    unit->dock_phase_override=true;unit->dock_sample_positive=edge==PARLIO_SAMPLE_EDGE_POS;unit->dock_phase_verified=false;return ESP_OK;
++}
++
++typedef struct {
++    parlio_rx_unit_handle_t rx;
++    const void *tx_base;
++    TaskHandle_t owner;
++    uint32_t generation;
++    bool active,phase_used,restore_used;
++} dock_guard_scope_t;
++static dock_guard_scope_t dock_guard_storage;
++static _Atomic(dock_guard_scope_t *) dock_active_guard;
++static _Atomic(TaskHandle_t) dock_guard_owner_task;
++static uint32_t dock_guard_generation;
++static dock_guard_scope_t *dock_guard_owned(parlio_dock_pair_guard_t guard){
++    // Generation is copied by value, so a later scope reusing the same static
++    // storage cannot revive an earlier token. Check identity before dereference.
++    if(xPortInIsrContext()||atomic_load_explicit(&dock_guard_owner_task,memory_order_acquire)!=xTaskGetCurrentTaskHandle())return NULL;
++    dock_guard_scope_t *scope=atomic_load_explicit(&dock_active_guard,memory_order_acquire);
++    if(!scope||guard.scope!=scope||guard.generation!=scope->generation||!scope->active||scope->owner!=xTaskGetCurrentTaskHandle()||scope->generation!=dock_guard_generation)return NULL;
++    return scope;
++}
++bool parlio_rx_unit_dock_guard_valid(parlio_rx_unit_handle_t unit,parlio_dock_pair_guard_t guard){dock_guard_scope_t *scope=dock_guard_owned(guard);return scope&&scope->rx==unit;}
++bool parlio_dock_guard_claim_restore(parlio_dock_pair_guard_t guard,const void *tx_base){
++    dock_guard_scope_t *scope=dock_guard_owned(guard);
++    if(!scope||scope->tx_base!=tx_base||scope->restore_used)return false;
++    scope->restore_used=true;return true;
++}
++esp_err_t parlio_rx_unit_dock_sample_edge_guarded(parlio_rx_unit_handle_t unit,parlio_dock_pair_guard_t guard,parlio_sample_edge_t edge){
++    dock_guard_scope_t *scope=dock_guard_owned(guard);
++    if(!scope||scope->rx!=unit||scope->phase_used||!unit->cfg.flags.free_clk||
++       (edge!=PARLIO_SAMPLE_EDGE_NEG&&edge!=PARLIO_SAMPLE_EDGE_POS))return ESP_ERR_INVALID_STATE;
++    scope->phase_used=true;
++    unit->dock_phase_override=true;unit->dock_sample_positive=edge==PARLIO_SAMPLE_EDGE_POS;unit->dock_phase_verified=false;return ESP_OK;
++}
++esp_err_t parlio_rx_unit_dock_owned_operation(parlio_rx_unit_handle_t unit,const void *tx_base,parlio_dock_guard_operation_t operation,void *context){
++    if(!unit||!tx_base||!operation)return ESP_ERR_INVALID_ARG;
++    if(xPortInIsrContext()||atomic_load_explicit(&dock_active_guard,memory_order_acquire))return ESP_ERR_INVALID_STATE;
++    xSemaphoreTake(unit->mutex,portMAX_DELAY);
++    esp_err_t result=ESP_ERR_INVALID_STATE;
++    if(parlio_rx_dock_idle_locked(unit)&&parlio_rx_unit_dock_pair(unit,tx_base)&&parlio_tx_unit_dock_idle((parlio_tx_unit_handle_t)tx_base)){
++        dock_guard_storage=(dock_guard_scope_t){.rx=unit,.tx_base=tx_base,.owner=xTaskGetCurrentTaskHandle(),.generation=++dock_guard_generation,.active=true};
++        const parlio_dock_pair_guard_t guard={.scope=&dock_guard_storage,.generation=dock_guard_storage.generation};
++        atomic_store_explicit(&dock_guard_owner_task,dock_guard_storage.owner,memory_order_release);
++        atomic_store_explicit(&dock_active_guard,&dock_guard_storage,memory_order_release);
++        result=operation(guard,context);
++        if(result==ESP_OK&&(!dock_guard_storage.phase_used||!dock_guard_storage.restore_used))result=ESP_ERR_INVALID_STATE;
++        atomic_store_explicit(&dock_active_guard,(dock_guard_scope_t *)NULL,memory_order_release);
++        atomic_store_explicit(&dock_guard_owner_task,(TaskHandle_t)NULL,memory_order_release);
++        dock_guard_storage.active=false;
++    }
++    xSemaphoreGive(unit->mutex);return result;
++}
+--- a/src/parlio_tx.c
++++ b/src/parlio_tx.c
+@@ -7,0 +8 @@
++#include "esp_rom_sys.h"
+@@ -10,0 +12 @@
++#include "driver/parlio_dock_counter.h"
+@@ -16,0 +19,22 @@
++static uint32_t dock_tx_counts[8];
++static portMUX_TYPE dock_tx_task_lock=portMUX_INITIALIZER_UNLOCKED;
++static uint32_t dock_tx_previous[8];
++static uint64_t dock_tx_totals[8];
++void parlio_tx_dock_counts64(uint64_t out[8]) {
++    if(!out)return;
++    // Task-only folding after each bounded app transaction; ISR remains32bit.
++    portENTER_CRITICAL(&dock_tx_task_lock);
++    for(unsigned i=0;i<8;i++){const uint32_t now=__atomic_load_n(&dock_tx_counts[i],__ATOMIC_RELAXED);dock_tx_totals[i]=parlio_dock_extend_counter(dock_tx_totals[i],dock_tx_previous[i],now);dock_tx_previous[i]=now;out[i]=dock_tx_totals[i];}
++    portEXIT_CRITICAL(&dock_tx_task_lock);
++}
++
++static inline void dock_tx_count(unsigned index,uint32_t n) {__atomic_fetch_add(&dock_tx_counts[index],n,__ATOMIC_RELAXED);}
++void parlio_tx_dock_counts(uint32_t out[8]) {if(out)for(unsigned i=0;i<8;i++)out[i]=__atomic_load_n(&dock_tx_counts[i],__ATOMIC_RELAXED);}
++// Experiment gate, default 0 = the stock per-transaction Core and FIFO resets.
++// The TRM (Pre-release v0.7, p3542) requires both between frames, so non-zero
++// values are outside the documented sequence and exist only to ablate one reset
++// at a time on hardware. Applies between transactions; counters show what ran.
++static volatile uint32_t dock_tx_reset_policy;
++void parlio_tx_dock_set_reset_policy(uint32_t policy) {dock_tx_reset_policy=policy&PARLIO_TX_DOCK_RESET_POLICY_MASK;}
++uint32_t parlio_tx_dock_reset_policy(void) {return dock_tx_reset_policy;}
++
+@@ -303,0 +328,2 @@
++    for (unsigned i=0;i<SOC_PARLIO_TX_UNIT_MAX_DATA_WIDTH;i++) unit->data_gpio_nums[i]=GPIO_NUM_NC;
++    unit->valid_gpio_num=GPIO_NUM_NC;unit->clk_in_gpio_num=GPIO_NUM_NC;unit->clk_out_gpio_num=GPIO_NUM_NC;
+@@ -326,0 +353 @@
++    unit->dock_dma_stopped=true; // Newly allocated channel has never started.
+@@ -330,3 +357,3 @@
+-        parlio_ll_tx_reset_clock(hal->regs);
+-    }
+-    parlio_ll_tx_reset_fifo(hal->regs);
++        dock_tx_count(0,1);parlio_ll_tx_reset_clock(hal->regs);
++    }
++    dock_tx_count(1,1);parlio_ll_tx_reset_fifo(hal->regs);
+@@ -489 +516 @@
+-    gdma_link_mount_buffers(tx_unit->dma_link[next_link_idx], 0, &mount_config, 1, NULL);
++    dock_tx_count(7,1);gdma_link_mount_buffers(tx_unit->dma_link[next_link_idx], 0, &mount_config, 1, NULL);
+@@ -510,0 +538 @@
++    if (!(dock_tx_reset_policy & PARLIO_TX_DOCK_SKIP_CORE_RESET)) {
+@@ -512 +540,2 @@
+-        parlio_ll_tx_reset_clock(hal->regs);
++        dock_tx_count(0,1);parlio_ll_tx_reset_clock(hal->regs);
++    }
+@@ -527 +556,3 @@
+-    parlio_ll_tx_reset_fifo(hal->regs);
++    if (!(dock_tx_reset_policy & PARLIO_TX_DOCK_SKIP_FIFO_RESET)) {
++        dock_tx_count(1,1);parlio_ll_tx_reset_fifo(hal->regs);
++    }
+@@ -559 +590,2 @@
+-    gdma_start(tx_unit->dma_chan, gdma_link_get_head_addr(tx_unit->dma_link[t->dma_link_idx]));
++    tx_unit->dock_dma_stopped=false;
++    dock_tx_count(2,1);gdma_start(tx_unit->dma_chan, gdma_link_get_head_addr(tx_unit->dma_link[t->dma_link_idx]));
+@@ -637,5 +669,6 @@
+-        parlio_ll_tx_reset_clock(hal->regs);
+-    }
+-    gdma_stop(tx_unit->dma_chan);
+-    gdma_reset(tx_unit->dma_chan);
+-    parlio_ll_tx_reset_fifo(hal->regs);
++        dock_tx_count(0,1);parlio_ll_tx_reset_clock(hal->regs);
++    }
++    const esp_err_t dock_stop=gdma_stop(tx_unit->dma_chan);
++    dock_tx_count(3,1);const esp_err_t dock_reset=gdma_reset(tx_unit->dma_chan);
++    tx_unit->dock_dma_stopped=dock_stop==ESP_OK && dock_reset==ESP_OK;
++    dock_tx_count(1,1);parlio_ll_tx_reset_fifo(hal->regs);
+@@ -653 +686 @@
+-    return ESP_OK;
++    return dock_stop!=ESP_OK?dock_stop:dock_reset;
+@@ -692,0 +726 @@
++        dock_tx_count(4,1);dock_tx_count(5,(payload_bits+7)/8);
+@@ -792,0 +827 @@
++        dock_tx_count(6,1);
+@@ -841,0 +877,105 @@
++
++// Single transport owner only. Public disable stops/resets GDMA and masks
++// interrupts before publishing INIT; wait_all_done recycles COMPLETE to READY.
++bool parlio_tx_unit_dock_idle(parlio_tx_unit_handle_t unit) {
++    if(!unit || atomic_load(&unit->fsm)!=PARLIO_TX_FSM_INIT)return false;
++    return unit->dock_dma_stopped && !unit->cur_trans && !unit->num_trans_inflight &&
++        uxQueueMessagesWaiting(unit->trans_queues[PARLIO_TX_QUEUE_PROGRESS])==0 &&
++        uxQueueMessagesWaiting(unit->trans_queues[PARLIO_TX_QUEUE_COMPLETE])==0 &&
++        uxQueueMessagesWaiting(unit->trans_queues[PARLIO_TX_QUEUE_READY])==unit->queue_depth &&
++        !unit->base.group->hal.regs->tx_start_cfg.tx_start;
++}
++const void *parlio_tx_unit_dock_base(parlio_tx_unit_handle_t unit) { return unit ? &unit->base : NULL; }
++esp_err_t parlio_tx_unit_dock_internal_cs_gate(parlio_tx_unit_handle_t unit) {
++    ESP_RETURN_ON_FALSE(unit && atomic_load(&unit->fsm)==PARLIO_TX_FSM_INIT, ESP_ERR_INVALID_STATE,TAG,"TX must be disabled");
++    ESP_RETURN_ON_FALSE(unit->data_width==16 && unit->valid_gpio_num==GPIO_NUM_NC,ESP_ERR_INVALID_STATE,TAG,"requires16internal lanes and no VALID GPIO");
++#if PARLIO_LL_TX_DATA_LINE_AS_VALID_SIG
++    // P4rev1: generated VALID overrides TXD15. That lane is never mapped.
++    parlio_ll_tx_treat_msb_as_valid(unit->base.group->hal.regs,true);
++#else
++    parlio_ll_tx_clock_gating_from_valid(unit->base.group->hal.regs,true);
++#endif
++    parlio_ll_tx_enable_clock_gating(unit->base.group->hal.regs,true);
++    return ESP_OK;
++}
++
++static bool dock_restore_plan_valid(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p){
++    if(!unit||!p||unit->data_width!=16||unit->valid_gpio_num!=GPIO_NUM_NC||unit->clk_in_gpio_num!=GPIO_NUM_NC||unit->clk_out_gpio_num!=GPIO_NUM_NC||unit->bs_handle)return false;
++    for(unsigned i=0;i<SOC_PARLIO_TX_UNIT_MAX_DATA_WIDTH;i++)if(unit->data_gpio_nums[i]!=GPIO_NUM_NC)return false;
++    const uint32_t source=unit->clk_src==PARLIO_CLK_SRC_XTAL?40000000u:unit->clk_src==PARLIO_CLK_SRC_PLL_F160M?160000000u:0u;
++    return source && p->source_hz==source && p->frequency_hz==unit->out_clk_freq_hz && p->frequency_hz &&
++        p->integer && p->integer<=PARLIO_LL_TX_MAX_CLK_INT_DIV && !p->numerator &&
++        p->denominator<PARLIO_LL_TX_MAX_CLK_FRACT_DIV && source%p->integer==0 && source/p->integer==p->frequency_hz;
++}
++static bool dock_restore_matches(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p){
++    parl_io_dev_t *hw=unit->base.group->hal.regs;
++    return HP_SYS_CLKRST.peri_clk_ctrl118.reg_parlio_tx_clk_src_sel==(p->source_hz==40000000u?0u:2u) &&
++        HP_SYS_CLKRST.peri_clk_ctrl118.reg_parlio_tx_clk_div_num+1==p->integer &&
++        HP_SYS_CLKRST.peri_clk_ctrl119.reg_parlio_tx_clk_div_numerator==p->numerator &&
++        HP_SYS_CLKRST.peri_clk_ctrl119.reg_parlio_tx_clk_div_denominator==p->denominator &&
++        !HP_SYS_CLKRST.peri_clk_ctrl118.reg_parlio_tx_clk_en && !LP_AON_CLKRST.hp_clk_ctrl.hp_pad_parlio_tx_clk_en &&
++        hw->tx_data_cfg.tx_bus_wid_sel==4 && hw->tx_data_cfg.tx_data_order_inv==PARLIO_BIT_PACK_ORDER_LSB &&
++        hw->tx_clk_cfg.tx_clk_i_inv==p->positive && hw->tx_clk_cfg.tx_clk_o_inv==p->positive &&
++        hw->tx_genrl_cfg.tx_valid_output_en && hw->tx_genrl_cfg.tx_gating_en && !hw->tx_start_cfg.tx_start &&
++        !(hw->int_ena.val&PARLIO_LL_EVENT_TX_MASK);
++}
++static bool dock_restore_matches_compact(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p){
++    parl_io_dev_t *hw=unit->base.group->hal.regs;
++    hp_sys_clkrst_peri_clk_ctrl118_reg_t c118={.val=HP_SYS_CLKRST.peri_clk_ctrl118.val};
++    hp_sys_clkrst_peri_clk_ctrl119_reg_t c119={.val=HP_SYS_CLKRST.peri_clk_ctrl119.val};
++    parl_io_tx_data_cfg_reg_t data={.val=hw->tx_data_cfg.val};
++    parl_io_tx_clk_cfg_reg_t clk={.val=hw->tx_clk_cfg.val};
++    parl_io_tx_genrl_cfg_reg_t general={.val=hw->tx_genrl_cfg.val};
++    parl_io_tx_start_cfg_reg_t start={.val=hw->tx_start_cfg.val};
++    const uint32_t irq=hw->int_ena.val;
++    return c118.reg_parlio_tx_clk_src_sel==(p->source_hz==40000000u?0u:2u)&&c118.reg_parlio_tx_clk_div_num+1==p->integer&&
++        c119.reg_parlio_tx_clk_div_numerator==p->numerator&&c119.reg_parlio_tx_clk_div_denominator==p->denominator&&
++        !c118.reg_parlio_tx_clk_en&&!LP_AON_CLKRST.hp_clk_ctrl.hp_pad_parlio_tx_clk_en&&
++        data.tx_bus_wid_sel==4&&data.tx_data_order_inv==PARLIO_BIT_PACK_ORDER_LSB&&
++        clk.tx_clk_i_inv==p->positive&&clk.tx_clk_o_inv==p->positive&&general.tx_valid_output_en&&general.tx_gating_en&&
++        !start.tx_start&&!(irq&PARLIO_LL_EVENT_TX_MASK);
++}
++esp_err_t parlio_tx_unit_dock_prepare_restore(parlio_tx_unit_handle_t unit,bool positive,parlio_tx_dock_restore_profile_t *out){
++    if(!out||!parlio_tx_unit_dock_idle(unit))return ESP_ERR_INVALID_STATE;
++    parlio_tx_dock_restore_profile_t p={
++        .frequency_hz=unit->out_clk_freq_hz,
++        .source_hz=unit->clk_src==PARLIO_CLK_SRC_XTAL?40000000u:unit->clk_src==PARLIO_CLK_SRC_PLL_F160M?160000000u:0u,
++        .integer=HP_SYS_CLKRST.peri_clk_ctrl118.reg_parlio_tx_clk_div_num+1,
++        .numerator=HP_SYS_CLKRST.peri_clk_ctrl119.reg_parlio_tx_clk_div_numerator,
++        .denominator=HP_SYS_CLKRST.peri_clk_ctrl119.reg_parlio_tx_clk_div_denominator,.positive=positive};
++    if(!dock_restore_plan_valid(unit,&p)||!dock_restore_matches(unit,&p))return ESP_ERR_INVALID_STATE;
++    *out=p;return ESP_OK;
++}
++static esp_err_t dock_restore_apply(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p,bool compact){
++    parl_io_dev_t *hw=unit->base.group->hal.regs;
++    // Only TX bits: RX interrupt enable/status belong to the retained RX owner.
++    parlio_ll_enable_interrupt(hw,PARLIO_LL_EVENT_TX_MASK,false);
++    parlio_ll_clear_interrupt_status(hw,PARLIO_LL_EVENT_TX_MASK);
++    parlio_ll_tx_start(hw,false);
++    PARLIO_CLOCK_SRC_ATOMIC(){parlio_ll_tx_enable_clock(hw,false);}
++    parlio_ll_tx_set_bus_width(hw,16);
++    parlio_ll_tx_set_bit_pack_order(hw,PARLIO_BIT_PACK_ORDER_LSB);
++    if(!parlio_ll_tx_set_valid_delay(hw,0,0))return ESP_ERR_NOT_SUPPORTED;
++    parlio_ll_tx_set_sample_clock_edge(hw,p->positive?PARLIO_SAMPLE_EDGE_POS:PARLIO_SAMPLE_EDGE_NEG);
++    esp_err_t result=parlio_tx_unit_dock_internal_cs_gate(unit);
++    if(result!=ESP_OK)return result;
++    const hal_utils_clk_div_t divider={.integer=p->integer,.denominator=p->denominator,.numerator=p->numerator};
++    // Field-level LL writes preserve the RX fractional divider sharing ctrl118.
++    // As in new_tx clock setup, run unmapped TX clocks for divider CDC only.
++    PARLIO_CLOCK_SRC_ATOMIC(){parlio_ll_tx_enable_clock(hw,true);parlio_ll_tx_set_clock_source(hw,unit->clk_src);parlio_ll_tx_set_clock_div(hw,&divider);}
++    uint32_t settle_us=(uint32_t)((2000000ULL+p->frequency_hz-1)/p->frequency_hz);if(settle_us<2)settle_us=2;
++    esp_rom_delay_us(settle_us);
++    PARLIO_CLOCK_SRC_ATOMIC(){parlio_ll_tx_enable_clock(hw,false);}
++    // Required Core/FIFO resets, idle value, EOF and bitlength remain in the
++    // normal public submit/disable paths. No PM/IRQ/GDMA/queue allocation here.
++    return (compact?dock_restore_matches_compact(unit,p):dock_restore_matches(unit,p))?ESP_OK:ESP_FAIL;
++}
++
++esp_err_t parlio_tx_unit_dock_restore_after_apb(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p){
++    if(!dock_restore_plan_valid(unit,p)||!parlio_tx_unit_dock_idle(unit))return ESP_ERR_INVALID_STATE;
++    return dock_restore_apply(unit,p,false);
++}
++esp_err_t parlio_tx_unit_dock_restore_guarded(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *p,parlio_dock_pair_guard_t guard){
++    if(!dock_restore_plan_valid(unit,p)||!parlio_dock_guard_claim_restore(guard,&unit->base))return ESP_ERR_INVALID_STATE;
++    return dock_restore_apply(unit,p,true);
++}
+--- a/include/driver/parlio_rx.h
++++ b/include/driver/parlio_rx.h
+@@ -7,0 +8 @@
++#include "driver/parlio_dock_guard.h"
+@@ -24,0 +26 @@
++    size_t                  dock_block_size,dock_node_count; /*!< Project-only optional fixed ring layout; both zero retains upstream layout */
+@@ -333,0 +336,52 @@
++// Project-local optional observer at the finite immediate transaction START
++// boundary, after delimiter UPDATE/GDMA mount while sample clock is still OFF.
++// It must be bounded/IRAM-safe, no allocation/logging or driver reentry.
++esp_err_t parlio_rx_unit_dock_start_observer(parlio_rx_unit_handle_t unit,void (*observer)(void *),void *context);
++
++/* Disabled finite MEM unit only: no current/queued transaction or delimiter
++ * user. Mutates software EOF length under the driver mutex; no pin/register
++ * changes. Idle also checks the completion semaphore without consuming it. */
++bool parlio_rx_unit_dock_idle(parlio_rx_unit_handle_t unit);
++esp_err_t parlio_rx_soft_delimiter_dock_length(parlio_rx_unit_handle_t unit,
++    parlio_rx_delimiter_handle_t delimiter, size_t length);
++
++/* Project-local ownership check for serialized exclusive RX group reset. */
++typedef struct {uint32_t allocated,mounted,block_size,node_count,total_bytes;uint32_t sizes[8],buffers[8],next[8];bool linked,contiguous;} parlio_rx_dock_layout_t;
++bool parlio_rx_dock_layout(parlio_rx_unit_handle_t rx_unit,parlio_rx_dock_layout_t *out);
++
++bool parlio_rx_unit_dock_exclusive(parlio_rx_unit_handle_t rx_unit);
++/* Historical input-only selector is explicitly unsupported in this candidate. */
++esp_err_t parlio_rx_unit_dock_input_inversion(parlio_rx_unit_handle_t unit,bool inverted);
++esp_err_t parlio_rx_unit_dock_sample_edge(parlio_rx_unit_handle_t unit,parlio_sample_edge_t edge);
++// Separate paired entry: exact owned group pair plus disabled/retired TX;
++// does not grant permission for any shared APB reset.
++esp_err_t parlio_rx_unit_dock_sample_edge_pair(parlio_rx_unit_handle_t unit,const void *tx_base,parlio_sample_edge_t edge);
++// Single serialized transport owner. Holds RX mutex, validates exact idle pair
++// once, invokes pure operation synchronously, invalidates proof on every exit.
++// Operation must not reenter RX driver APIs or start/queue/enable DMA.
++esp_err_t parlio_rx_unit_dock_owned_operation(parlio_rx_unit_handle_t unit,const void *tx_base,parlio_dock_guard_operation_t operation,void *context);
++bool parlio_rx_unit_dock_guard_valid(parlio_rx_unit_handle_t unit,parlio_dock_pair_guard_t guard);
++esp_err_t parlio_rx_unit_dock_sample_edge_guarded(parlio_rx_unit_handle_t unit,parlio_dock_pair_guard_t guard,parlio_sample_edge_t edge);
++bool parlio_rx_unit_dock_idle_pair(parlio_rx_unit_handle_t unit,const void *tx_base);
++bool parlio_rx_unit_dock_phase_verified(parlio_rx_unit_handle_t unit);
++
++
++/* Project-local cumulative instrumentation; cache bytes are requested lengths. */
++enum { PARLIO_DOCK_GDMA_RESET_CALLS,PARLIO_DOCK_GDMA_START_CALLS,PARLIO_DOCK_DESCRIPTOR_MOUNTS,PARLIO_DOCK_DESCRIPTOR_DONE,PARLIO_DOCK_NORMAL_EOF,PARLIO_DOCK_ERROR_EOF,PARLIO_DOCK_CACHE_C2M_CALLS,PARLIO_DOCK_CACHE_C2M_BYTES,PARLIO_DOCK_CACHE_M2C_CALLS,PARLIO_DOCK_CACHE_M2C_BYTES,PARLIO_DOCK_CACHE_ERRORS,PARLIO_DOCK_CORE_RESETS,PARLIO_DOCK_FIFO_RESETS,PARLIO_DOCK_GROUP_APB_RESETS,PARLIO_DOCK_COPY_BYTES,PARLIO_DOCK_COUNTER_COUNT };
++typedef struct { uint64_t value[PARLIO_DOCK_COUNTER_COUNT]; } parlio_dock_counters_t;
++void parlio_rx_dock_get_counters(parlio_dock_counters_t *out);
++
++/* Failure-only diagnostic. Hardware registers are live; descriptors are cached
++   metadata, deliberately read without invalidating/changing an active ring. */
++typedef struct {
++    uint32_t captured,global_group,local_group,channel,irq_raw,irq_masked;
++    uint32_t prefetched_desc,prefetched_bf0,prefetched_bf1,success_eof_desc,error_eof_desc,desc_idle,software_desc;
++    uint32_t fifo_status,channel_state,inlink1,inlink2;
++    uint32_t desc_address[2],desc_owner[2],desc_length[2],desc_size[2],desc_next[2],desc_buffer[2];
++} parlio_rx_dock_snapshot_t;
++bool parlio_rx_dock_snapshot(parlio_rx_unit_handle_t rx_unit,parlio_rx_dock_snapshot_t *out);
++bool parlio_rx_dock_snapshot_stopped(parlio_rx_unit_handle_t rx_unit,parlio_rx_dock_snapshot_t *out);
++bool parlio_rx_dock_irq_pending(parlio_rx_unit_handle_t rx_unit);
++
++bool parlio_rx_unit_dock_pair(parlio_rx_unit_handle_t rx_unit,const void *tx_base);
++
+--- a/include/driver/parlio_tx.h
++++ b/include/driver/parlio_tx.h
+@@ -11,0 +12 @@
++#include "driver/parlio_dock_guard.h"
+@@ -180,0 +182,20 @@
++// Project-local P4 persistent-TDD hooks. No external VALID GPIO is allocated.
++void parlio_tx_dock_counts(uint32_t out[8]);
++// Task-only; this app calls after every bounded transaction to avoid missed wraps.
++void parlio_tx_dock_counts64(uint64_t out[8]);
++// Fixed MEM immutable restore profile; excludes per-frame idle/EOF/bitlength.
++typedef struct {uint32_t frequency_hz,source_hz,integer,numerator,denominator;bool positive;} parlio_tx_dock_restore_profile_t;
++esp_err_t parlio_tx_unit_dock_prepare_restore(parlio_tx_unit_handle_t unit,bool positive,parlio_tx_dock_restore_profile_t *out);
++esp_err_t parlio_tx_unit_dock_restore_after_apb(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *profile);
++esp_err_t parlio_tx_unit_dock_restore_guarded(parlio_tx_unit_handle_t unit,const parlio_tx_dock_restore_profile_t *profile,parlio_dock_pair_guard_t guard);
++bool parlio_tx_unit_dock_idle(parlio_tx_unit_handle_t unit);
++const void *parlio_tx_unit_dock_base(parlio_tx_unit_handle_t unit);
++esp_err_t parlio_tx_unit_dock_internal_cs_gate(parlio_tx_unit_handle_t unit);
++// Experiment gate for the per-transaction Core and FIFO resets in do_transaction.
++// 0 keeps the stock sequence (default). Bits skip one reset to ablate its effect.
++#define PARLIO_TX_DOCK_SKIP_CORE_RESET 0x1u
++#define PARLIO_TX_DOCK_SKIP_FIFO_RESET 0x2u
++#define PARLIO_TX_DOCK_RESET_POLICY_MASK 0x3u
++void parlio_tx_dock_set_reset_policy(uint32_t policy);
++uint32_t parlio_tx_dock_reset_policy(void);
++

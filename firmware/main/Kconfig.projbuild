@@ -1,0 +1,114 @@
+menu "GPU LAB Dock demo"
+config GPU_LAB_QUALIFIED_DEMO
+    bool "Opt-in TX20/RX16 CAP3 queued visual demo startup profile"
+    depends on GPU_LAB_ALL_SCENES && DOCK_GPU_TX_HIGH_RATES && GPU_LAB_FRAME_TIMING
+    depends on DOCK_JUMPER_REVIEWED && DOCK_EXPERIMENTAL_DMA_RX && DOCK_STREAM_SCALED && DOCK_STREAM_HIGH_RATES && GPU_LAB_VISUAL_PROFILE
+    default n
+    help
+        Selects TX20 POS/RX16 NEG, fixed route, batch scope, triangle batches,
+        DATA/CLK CAP3, bytewise packing, queued polygon tiles and frame timing.
+        Word32 packing remains an explicit diagnostic selection. CPU display and
+        DISARM remain the startup state. ARM must verify FPGA capabilities;
+        no automatic fallback. Requires the separately qualified FPGA image.
+config GPU_LAB_FRAME_TIMING
+    bool "Experimental frame cycle accumulator (runtime opt-in, FPGA capability required)"
+    depends on GPU_LAB_ALL_SCENES
+    default n
+config GPU_LAB_ALL_SCENES
+    bool "Experimental all-eight-scene GFX image (requires R2 and FIRE capabilities)"
+    depends on DOCK_JUMPER_REVIEWED && DOCK_EXPERIMENTAL_DMA_RX && DOCK_STREAM_SCALED && DOCK_GPU_TX8_EXPERIMENTAL
+    default n
+config DOCK_JUMPER_REVIEWED
+    bool "Enable reviewed Dock jumper profile"
+    default n
+config GPU_LAB_DEMO_WIDTH
+    int "Render width (equal CPU and FPGA)"
+    range 32 640
+    default 640
+config GPU_LAB_DEMO_HEIGHT
+    int "Render height (equal CPU and FPGA)"
+    range 32 360
+    default 360
+config GPU_LAB_FRACTAL_VIVID
+    bool "Use vivid32 fractal palette (requires FPGA palette capability)"
+    default y
+    help
+        Changes fractal colors only. FPGA rendering requires advertised INFO
+        palette capability; no automatic downgrade to legacy colors occurs.
+config GPU_LAB_VISUAL_PROFILE
+    bool "Visual cube face shading and CPU integer polygon startup"
+    default y
+config DOCK_EXPERIMENTAL_DIRECT_GPIO
+    bool "Compile experimental direct GPIO nanosecond transport"
+    depends on IDF_TARGET_ESP32P4 && !PM_ENABLE && !ESP_MAIN_TASK_AFFINITY_NO_AFFINITY
+    default n
+    help
+        Adds explicit disarmed-only nanosecond timing selection. Startup retains
+        GPIO driver timing100/100/200us. Main and USB API tasks stay pinned to
+        the configured main CPU core. Requested timing is not a measured wire
+        waveform or a certified jumper speed.
+config DOCK_EXPERIMENTAL_DMA_RX
+    bool "Compile experimental PARLIO RX DMA with internal master clock"
+    depends on IDF_TARGET_ESP32P4 && !PM_ENABLE && !ESP_MAIN_TASK_AFFINITY_NO_AFFINITY
+    default n
+    help
+        Adds explicit disarmed-only RX transport selection. TX defaults to the
+        selected GPIO path; isolated persistent-TX proof requires explicit API
+        selection and an already warmed continuous RX session. PARLIO RX resources are created only by an armed
+        read. No extra pins or automatic retries are used.
+config DOCK_STREAM_SCALED
+    bool "Experimental 1024-byte x4 continuous RX descriptor profile"
+    depends on DOCK_EXPERIMENTAL_DMA_RX
+    default n
+    help
+        Separate sizing experiment: 4096-byte DMA ring,8192-byte stash/window,
+        5120-byte capture lease. Explicit higher rates remain experimental.
+config DOCK_RX_FINE_CLOCKS
+    bool "Explicit finite RX fractional-divider points (11..15MHz)"
+    default n
+    help
+        Adds 11/12/12.307692/12.5/13.333333/14/14.545455/15MHz to the finite
+        RX request set, using the checked full SDK divider. Off by default;
+        continuous RX is unaffected. No automatic selection or waveform claim.
+
+config DOCK_STREAM_HIGH_RATES
+    bool "Explicit experimental continuous RX up to40MHz"
+    depends on DOCK_STREAM_SCALED
+    default n
+    help
+        Enables25/26.666667/32/40MHz requests only with checked full SDK divider.
+        No automatic escalation, input phase change or waveform guarantee.
+config GPU_LAB_QUEUED_POLYGON
+    bool "Queue ordinary polygon batches on one transport worker (opt-in)"
+    depends on DOCK_EXPERIMENTAL_DMA_RX && DOCK_GPU_TX8_EXPERIMENTAL
+    default n
+    help
+        Overlaps preparation of owned batches with DMA transmission. Tile
+        readback and CLEAR wait for a validated completion fence. Runtime
+        selection is permitted only while disarmed and idle. No clock change.
+config GPU_LAB_HOST_PREFILL_SKIP
+    bool "Omit the redundant colour/depth pre-fill in the FPGA render path (opt-in)"
+    default n
+    help
+        The FPGA backend overwrites every colour pixel and does not read depth, so the
+        full-frame zero fill is skipped on success; an incomplete tile coverage fails the
+        frame. Off by default (stock behaviour). Can also be selected at run time with
+        link action=host_prefill. Effect on hardware is not verified.
+endmenu
+
+config DOCK_GPU_TX8_EXPERIMENTAL
+    bool "Explicit experimental GFX persistent DMA TX at 8MHz"
+    depends on DOCK_EXPERIMENTAL_DMA_RX && DOCK_STREAM_SCALED
+    default n
+    help
+        Permits explicit TX8 selection for GPU LAB with warmed continuous RX.
+        Existing GFX wire framing is unchanged. No hardware qualification implied.
+
+config DOCK_GPU_TX_HIGH_RATES
+    bool "Explicit GFX TX 10/16/20/32/40MHz diagnostics"
+    depends on DOCK_GPU_TX8_EXPERIMENTAL
+    default n
+    help
+        Enables explicit diagnostic rates only. Boot remains TX8.
+        32/40MHz use PLL160 integer divisors 5/4; MEM TX remains capped at 10MHz.
+        These rates require CRC and image qualification on connected hardware.

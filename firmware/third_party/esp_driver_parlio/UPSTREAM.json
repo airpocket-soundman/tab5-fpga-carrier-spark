@@ -1,0 +1,122 @@
+{
+  "upstream_repository": "https://github.com/espressif/esp-idf",
+  "upstream_revision": "30aaf64524299d3bde422ca9a2848090d1bc5d0f",
+  "upstream_version": "v5.5.2",
+  "upstream_component": "components/esp_driver_parlio",
+  "license": "Apache-2.0",
+  "activation": "Explicit EXTRA_COMPONENT_DIRS only; not automatically discovered",
+  "patch": "gdma-rx-reset.patch",
+  "scope": "Free-clock RX: mask only owned AXI RX interrupts, reset owned GDMA and clear pending IRQ before descriptor mount/start, restore saved mask afterward. No broad CPU critical section around cache maintenance. Public ownership guard gates experimental exclusive APB reset.",
+  "files": {
+    "src/parlio_bitscrambler.c": {
+      "upstream_sha256": "72cdb775c908219f8a58eb6269d7b72b531441495a2332e9c30927e434b15607",
+      "vendored_sha256": "72cdb775c908219f8a58eb6269d7b72b531441495a2332e9c30927e434b15607",
+      "upstream_sha256_lf": "44545832c36e620034e48545d5312aa261c12ee5ef39a91bc27eae0a248988ff",
+      "vendored_sha256_lf": "44545832c36e620034e48545d5312aa261c12ee5ef39a91bc27eae0a248988ff"
+    },
+    "src/parlio_common.c": {
+      "upstream_sha256": "2f925c8c31691551f2ebe93844ec668dad2f96e56428cc8fe3cdb04954729ca5",
+      "vendored_sha256": "8b778d0d53bc250fa408d5ece9095bf6fa3bc403e8f049ca19d37fcf396f4f25",
+      "upstream_sha256_lf": "5887c93611476c234ba09ec14a92f9af54c09891dc66f645f3ed68ed91ed7c0a",
+      "vendored_sha256_lf": "5a4863e4067a44d68a37d487cd0b2b3305cd72cec4d2de97c386cc8abda4eba9"
+    },
+    "src/parlio_priv.h": {
+      "upstream_sha256": "f8b814cc74097fcc8863c04c5c6e23cb0fbbd3509057b3e35f2b780ee1189b1b",
+      "vendored_sha256": "80e8b1d4fb392b1fe221e88d5e387d4b4cf3c3e95e8fe6621a74ae007a31e6c4",
+      "upstream_sha256_lf": "33f09723fb690577a62b8b8bee46d0cf1ede0cabfa02b88938849826cf00bf73",
+      "vendored_sha256_lf": "26b6c3d86235b1747d4edf753b317b8b87faddc40ee5d8e88304faf9225f1078"
+    },
+    "src/parlio_rx.c": {
+      "upstream_sha256": "86ed7fad5d20675eb44327c6d3832ec048451025f7ceaa98d2831770b1fdd64b",
+      "vendored_sha256": "1c9a5b83dd158fe25e2bd92ada54c180f53f640efb517d8edc5e6afdbbf88f2b",
+      "upstream_sha256_lf": "5a53d22d54b7b624d8a95054a6b8325d5a32c08ac8e31cdf73e2060340f8ac37",
+      "vendored_sha256_lf": "5ce185849b109415196f39f38de5f1adc05488822d961cee5f7cd57b8d211ff3"
+    },
+    "src/parlio_tx.c": {
+      "upstream_sha256": "aeb31dd83126a9abe4e3de03712c8d3ca7d73a2b9f77b7af28dee343e7dcb57f",
+      "vendored_sha256": "d6922b3ca78558258400ef707f5c93964c4370ac3dd7c95c2b84075afd85865c",
+      "upstream_sha256_lf": "380c256121399e272b222daff656450ea2777631653c72c1d44110ceba61b818",
+      "vendored_sha256_lf": "8383bdd6fb453277b332a9487b4829b4222e46d3d6b9ecbb2ee5454d52aa4bc7"
+    },
+    "include/driver/parlio_bitscrambler.h": {
+      "upstream_sha256": "3faa596761d4c1802db23410c9263dd31aff2c18c27e7d98c5d497ef7d86c954",
+      "vendored_sha256": "3faa596761d4c1802db23410c9263dd31aff2c18c27e7d98c5d497ef7d86c954",
+      "upstream_sha256_lf": "f35d62120a6a40c91df13dcfb0e17d921ca824f9058b42cfa05cc7da9c9d8c8d",
+      "vendored_sha256_lf": "f35d62120a6a40c91df13dcfb0e17d921ca824f9058b42cfa05cc7da9c9d8c8d"
+    },
+    "include/driver/parlio_rx.h": {
+      "upstream_sha256": "df31e50cbd903df4d327c2a58fa9d44da3ade96f61e1fef56fc7b66a04df6a2b",
+      "vendored_sha256": "1bc9c8f0447efd395c23cf0376d4aa56aa1d7d79fb626ce539f86815a7796af3",
+      "upstream_sha256_lf": "b6bab972d51d6fb6bb40967af6196687f8f72f9774e92a3fde05f5bb114f3a9f",
+      "vendored_sha256_lf": "9f14dac2ac84fb9a543ba028b834cdcb175bcc4553fe80ea1f65366bc7302bf1"
+    },
+    "include/driver/parlio_tx.h": {
+      "upstream_sha256": "b5037d51bd35a71b9b2223de24e084e9eaf49547445618dc1ed3ccbbb296b070",
+      "vendored_sha256": "d85123946dca4105f47e8956cfb748a013a5824dd03cf8d7ae2ba1440683f715",
+      "upstream_sha256_lf": "6503db14913ece67d880307740f98a6cec5f89a2f9a2329b30b9630c6c8cadfe",
+      "vendored_sha256_lf": "1a58381705c11f13d76c5cf3e436870df9082765a89771a83de859bd362cb2ce"
+    },
+    "include/driver/parlio_types.h": {
+      "upstream_sha256": "968f3d1e733a070ff411d2e503f34c8b0a5bc994a5d020ff5285e7c577cffefd",
+      "vendored_sha256": "968f3d1e733a070ff411d2e503f34c8b0a5bc994a5d020ff5285e7c577cffefd",
+      "upstream_sha256_lf": "b943a48f146f1b2bf7abd0c489007f349d7ac801b71d56653a9498a4ccc76aa9",
+      "vendored_sha256_lf": "b943a48f146f1b2bf7abd0c489007f349d7ac801b71d56653a9498a4ccc76aa9"
+    },
+    "include/esp_private/parlio_private.h": {
+      "upstream_sha256": "7fbab39bf10d744c01e7a5d4c711759446971d1ac3beb424410222c8762d8ecc",
+      "vendored_sha256": "7fbab39bf10d744c01e7a5d4c711759446971d1ac3beb424410222c8762d8ecc",
+      "upstream_sha256_lf": "d259ae974ab90e1a846e3acd79eaafd3455b947aaf522b0201e604c1a262fefe",
+      "vendored_sha256_lf": "d259ae974ab90e1a846e3acd79eaafd3455b947aaf522b0201e604c1a262fefe"
+    },
+    "CMakeLists.txt": {
+      "upstream_sha256": "2710346b71d60fd8b60e03cf96d06b7d28c45646ada3afa610f958511a4af08b",
+      "vendored_sha256": "2710346b71d60fd8b60e03cf96d06b7d28c45646ada3afa610f958511a4af08b",
+      "upstream_sha256_lf": "4adcef7b40ca5261f75db55de9f4cf042d3149ba86ae9ca3fd2a2f62561d30c2",
+      "vendored_sha256_lf": "4adcef7b40ca5261f75db55de9f4cf042d3149ba86ae9ca3fd2a2f62561d30c2"
+    },
+    "Kconfig": {
+      "upstream_sha256": "6da27cbf50ca0b5f0667cb61d2f27e5be5ddec047d7726b2bcd5d563ebcff2dd",
+      "vendored_sha256": "6da27cbf50ca0b5f0667cb61d2f27e5be5ddec047d7726b2bcd5d563ebcff2dd",
+      "upstream_sha256_lf": "daea2603e5d7e381dbf7956f789c5a834cbb6005aa66df7417756d718da46cc6",
+      "vendored_sha256_lf": "daea2603e5d7e381dbf7956f789c5a834cbb6005aa66df7417756d718da46cc6"
+    },
+    "linker.lf": {
+      "upstream_sha256": "92d5df0d4e5a66d2e69298108b750e922c006572c6e4151963f58e790bf9405c",
+      "vendored_sha256": "92d5df0d4e5a66d2e69298108b750e922c006572c6e4151963f58e790bf9405c",
+      "upstream_sha256_lf": "b8c2c70c23a59440c817ae2c27cc3e70a2ea8b5e82132964b8c7ac07ae279c73",
+      "vendored_sha256_lf": "b8c2c70c23a59440c817ae2c27cc3e70a2ea8b5e82132964b8c7ac07ae279c73"
+    },
+    "LICENSE": {
+      "upstream_sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+      "vendored_sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5",
+      "upstream_sha256_lf": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "vendored_sha256_lf": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "hash_note": "Raw hashes record this build checkout. LF-normalized hashes permit verification after Git newline conversion.",
+  "instrumentation": "Project-local cumulative actual-call/reset/cache/copy counters, task/ISR snapshots under short locks. Cache bytes are requested lengths; no transfer lifecycle changes.",
+  "diagnostics": "Failure-only owned AXI register and descriptor snapshots; active snapshot does not invalidate descriptors, stopped snapshot invalidates after public disable. No success-path synchronization or lifecycle changes.",
+  "persistent_tx_proof": "P4pre-rev3: internal16lanes/low8GPIO; generated unmappedTXD15VALID clock gating; unusedGPIO recordsNC; exact ownedpair check; TXactual counters. No SDKglobal changes.",
+  "project_added_files": {
+    "include/driver/parlio_dock_counter.h": {
+      "sha256": "e332f466fac3f1aa37350043489ad898c132b2299a18c216f52a3585ad8e0634",
+      "purpose": "Project task counter fold or explicit fixed-layout validation"
+    },
+    "include/driver/parlio_dock_layout.h": {
+      "sha256": "5b712babd806195cc49e2a18d11d6082a8727878d0ec8cb726ac3ab53c14930c",
+      "purpose": "Project task counter fold or explicit fixed-layout validation"
+    },
+    "include/driver/parlio_dock_phase.h": {
+      "purpose": "Expected official SDK NEG0/0 POS1/1 pair verification",
+      "sha256": "47294d5bc0ca7f70e6a05b7e7bff3b3f58edd0de413e1d108a6390df8943a9b6"
+    },
+    "include/driver/parlio_dock_guard.h": {
+      "sha256": "faf6a300f4041279dce80290e177e681635e2bb379069fbc816ce779e14f2c8b",
+      "purpose": "Opt-in synchronous full-APB restore proof by value with scope identity/generation; no DMA authorization"
+    }
+  },
+  "mem_reuse": "Opt-in retained buffers/RX context; second explicit retained owned-pair RX-only inter-frame Core/FIFO/GDMA reset policy avoids per-response shared APB reset. Baseline unchanged. Actual successful GDMA stop/reset is required for retained idle; errors propagate. Hardware qualification pending.",
+  "mem_counter_trace": "Explicit default-OFF fixed register trace, finite immediate RX before-START observer after UPDATE/GDMA mount, EOF callback register snapshot. No reset/pin/DMA lifecycle change; trace ON/OFF comparison required.",
+  "mem_full_apb_tx_restore": "Explicit retained owned-pair full APB policy. Immutable TX profile restore only; no PM/clockref/IRQ/GDMA/queue/payload reallocation, no GPIO changes. RX shared clock fields and TX static profile readback required. Offline candidate, not hardware qualified.",
+  "mem_compact_guard": "Explicit fourth session argument only with full_apb_restore_tx; exact idle pair validated once under RX mutex for synchronous flush, owner/generation token replaces scope-local duplicate checks. Default paths unchanged. Read-only MMIO snapshot grouping, no whole ctrl118 writes. Offline candidate pending hardware."
+}
