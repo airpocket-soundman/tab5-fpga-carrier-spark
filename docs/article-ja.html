@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab5 FPGA GPU: 小さな携帯機の3D描画を速くする自作FPGA GPU</title>
+<meta name="description" content="M5Stack Tab5にFPGAをつないで自作したGPU。自作デモ8つがCPUだけの約1.5〜2.6倍のFPSで動きます。EasyEDA Spark提出記事の日本語版。">
+<style>
+:root{color-scheme:dark;--bg:#1a0c2e;--deep:#120720;--ink:#f6eefc;--soft:#cdbbe0;--sun:#ff9d5c;--line:#4a2b78}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.85 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:32px 18px 64px}h1{font-size:clamp(28px,5vw,44px);line-height:1.25}h2{margin-top:2.2em;border-bottom:2px solid var(--line);padding-bottom:.3em}h3{margin-top:1.8em}
+a{color:var(--sun)}img,video{display:block;width:100%;height:auto;border-radius:8px;margin:18px 0}
+.photos{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.photos img{margin:0}
+@media(max-width:600px){.photos{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid var(--line);padding:8px 10px;text-align:right}th:first-child,td:first-child{text-align:left}
+.note{color:var(--soft);font-size:14px}footer{color:var(--soft);font-size:14px;margin-top:48px}
+</style>
+</head>
+<body>
+<main>
+<p class="note">EasyEDA Spark 2026 提出記事の日本語版です。英語版は <a href="https://oshwlab.com/airpocket/project_rhwngixu">OSHWLab</a> にあります。</p>
+<h1>Tab5 FPGA GPU: 小さな携帯機の3D描画を速くする自作FPGA GPU</h1>
+<img src="img/article/front.jpg" alt="Tab5実機でデモが動いている正面写真">
+<video controls preload="metadata" src="video/tab5-fpga-gpu-demo_ja.mp4"></video>
+
+<h2>概要</h2>
+<p>M5Stack Tab5にFPGAをつなぎ、自作のGPUを載せました。自作のデモ8つが、CPUだけの場合の約1.5〜2.6倍のフレームレートで動きます。別の回路を載せれば、同じFPGAがシェーダーや人物検出の専用アクセラレータにもなります。</p>
+<p>Tab5とTang Primer 20K Coreという既製品2つを、自作のキャリア基板1枚でつないでいます。基板・回路・アプリのファイルは公開しているので、自分の用途に合わせて変更できます。Tab5もFPGAモジュールも基板のコネクタに挿すだけで、はんだ付けはしていないので、外して別の用途にも使えます。</p>
+
+<h2>特徴</h2>
+<h3>デモ8つすべてがCPUだけの場合より速い</h3>
+<p>数値は画面に表示される絵の枚数／秒（FPS）です。</p>
+<table>
+<tr><th>デモ</th><th>CPUのみ (FPS)</th><th>FPGA併用 (FPS)</th><th>高速化</th></tr>
+<tr><td>街</td><td>17.1</td><td>43.0</td><td>2.5×</td></tr>
+<tr><td>ロボット</td><td>25.9</td><td>55.4</td><td>2.1×</td></tr>
+<tr><td>ダンサー</td><td>25.2</td><td>53.4</td><td>2.1×</td></tr>
+<tr><td>流体</td><td>17.8</td><td>34.0</td><td>1.9×</td></tr>
+<tr><td>立方体</td><td>42.3</td><td>66.7</td><td>1.6×</td></tr>
+<tr><td>ワイヤーフレーム</td><td>47.6</td><td>69.9</td><td>1.5×</td></tr>
+<tr><td>ジュリア集合</td><td>3.5</td><td>9.1</td><td>2.6×</td></tr>
+<tr><td>マンデルブロ集合</td><td>2.2</td><td>5.5</td><td>2.4×</td></tr>
+</table>
+<p>測定方法：実機1台、640×360、中程度の負荷、各デモ8秒。CPUの数値は整数版と浮動小数点版の速い方です。プロジェクトページの絵と動画は、同じデモプログラムでPCが描いたもので、実機の写真ではありません。</p>
+<p>既存のグラフィックスライブラリも助けます。ShapoGFXの「rig3d」デモでは、CPUが猫のテクスチャを描き、FPGAが影と前後判定を担当します。59.1 FPSで、CPUだけの49.0 FPSより21%速くなりました。どちらも同じ場面を同じ枚数描いています。</p>
+
+<h3>専用アクセラレータとして：シェーダー</h3>
+<p>水や氷のような見た目は、画素ごとの色を決めるのに長い計算が要ります。この計算をシェーダーと呼びます。ShapoGFXのデモ「shader3d」のシェーダーだけを計算する回路を作り、同じFPGAに載せました。重いシェーダー5種が、CPUだけの場合の約2.8〜3.3倍のフレームレートで動きます。</p>
+<ul>
+<li><strong>水：</strong>CPUのみ12.5 FPS、専用回路35.5 FPS（2.8×）</li>
+<li><strong>氷：</strong>CPUのみ11.2 FPS、専用回路36.9 FPS（3.3×）</li>
+<li><strong>岩：</strong>CPUのみ15.3 FPS、専用回路43.7 FPS（2.9×）</li>
+<li><strong>溶岩：</strong>CPUのみ16.0 FPS、専用回路45.4 FPS（2.8×）</li>
+<li><strong>木：</strong>CPUのみ16.7 FPS、専用回路46.5 FPS（2.8×）</li>
+</ul>
+<p>測定方法：同じ実機、640×360、各300フレーム。軽いトゥーンシェーダーはCPUのみ40.7 FPS、専用回路37.1 FPSだったので、アプリが速い方を自動で選びます。絵はCPU版と完全には同じではありません。156場面で、230,400画素のうち最大642画素がはっきり違いました。</p>
+<p>この回路のファイルは公開ファイルには含まれていません。</p>
+
+<h3>専用アクセラレータとして：人物検出</h3>
+<p>人物検出だけを行う回路を同じFPGAに載せました。FPGAがYOLOモデル全体（128×160入力）を実行し、CPUはカメラ、画像の拡大縮小、枠の計算、表示を担当します。この回路はグラフィックス回路と入れ替わります。</p>
+<ul>
+<li><strong>1枚あたりの計算：</strong>CPUのみ81.3 ms、FPGA 16.2 ms。16.2 msはFPGA内部の計算だけです</li>
+<li><strong>転送込み1枚あたり：</strong>FPGA版で1枚ずつ送って計算して読み戻すと25.2 ms</li>
+<li><strong>カメラから画面まで：</strong>CPUのみ11.2 FPS、FPGA版25.0 FPS</li>
+<li><strong>正しさ：</strong>写真40枚でFPGAの出力がCPU版と一致しました</li>
+</ul>
+<p>比較の注意：カメラ版の2つは表示範囲と画像の拡大縮小方法が違います。25.0 FPSは計算ではなく画面を90度回転させることで決まっています。CPUの数値は試した5つのメモリ設定のうち最速で、CPU版はそれ以上追い込んでいません。</p>
+<p>モデルはPINTO0309氏のYOLOv9-N Wholebody25（GPL-3.0）です。モデルとこの回路のファイルは公開ファイルには含まれていません。</p>
+
+<h3>絵は正しく、動き続けます</h3>
+<ul>
+<li><strong>24 / 24：</strong>静止画24枚すべてがCPU版と全画素一致しました。</li>
+<li><strong>最大7画素：</strong>動いている最中の絵45枚での最大の違い。1枚は230,400画素です。</li>
+<li><strong>誤り0：</strong>街とロボットを合計約99分動かして289,199フレームを描き、通信誤りは0でした。ダンサーも400秒で誤り0でした。</li>
+</ul>
+
+<h3>自分で比べられます</h3>
+<p>アプリ画面でCPUのみとFPGAを切り替えて、FPSを測れます。FPGAがつながっていない場合は、CPUで描き続ける作りになっています。</p>
+
+<div class="photos">
+<img src="img/article/back.jpg" alt="背面カバー">
+<img src="img/article/inside.jpg" alt="内部のキャリア基板とTang Primer 20K">
+<img src="img/article/hdmi.jpg" alt="HDMI側の開口">
+<img src="img/article/usb-dc.jpg" alt="USB-CとDCジャック側">
+<img src="img/article/side.jpg" alt="側面">
+</div>
+
+<h2>仕様</h2>
+<ul>
+<li><strong>本体：</strong>M5Stack Tab5（ESP32-P4）</li>
+<li><strong>FPGA：</strong>Tang Primer 20K（Gowin GW2A-18）</li>
+<li><strong>キャリア基板：</strong>自作4層基板、125×78 mm。EasyEDA Proプロジェクト、製造ファイル、部品表</li>
+<li><strong>リンク：</strong>8ビットパラレル、リストと返信ごとにCRC</li>
+<li><strong>回路：</strong>Verilog、Gowin EDA</li>
+<li><strong>アプリ：</strong>C++、ESP-IDF 5.5.2</li>
+<li><strong>筐体：</strong>一体型3Dプリント背面カバー、128×80×19.8 mm（下記）</li>
+</ul>
+<p>回路・アプリ・基板ファイルは<a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">GitHub</a>にあります。自作部分はMIT Licenseです。旧r4基板の文書とシミュレーションは<a href="r4.html">r4ページ</a>に残しています。</p>
+
+<h2>仕組み</h2>
+<h3>命令が届くそばから、帯状に描きます</h3>
+<p>動く3D場面は小さな機器のCPUには重い仕事です。画素を埋める仕事をFPGAに渡し、CPUは形の計算と画面更新に集中できるようにしました。</p>
+<ul>
+<li><strong>Tab5：</strong>形を計算し、帯ごとに描画命令を40 MHzで送ります。</li>
+<li><strong>FPGA：</strong>命令が届く間に高さ32画素の帯を埋め、圧縮して32 MHzで送り返します。</li>
+</ul>
+
+<h3>FPGAは汎用にも専用にもできます</h3>
+<p>FPGAアクセラレータの回路は書き換えられます。いろいろな仕事を扱う汎用の計算機にも、1つのプログラム専用の計算機にもできます。このGPUは両方の回路を1つのFPGAに載せています。</p>
+<ul>
+<li><strong>どんな絵にも使える共通回路：</strong>三角形、半透明の三角形、点、線、長方形を描きます。三角形は画素ごとに前後判定し、半透明は16段階で混ぜます。デモ6つはこの共通命令だけで1.5〜2.5倍になります。</li>
+<li><strong>フラクタル専用回路：</strong>ジュリア集合とマンデルブロ集合は画素ごとに同じ計算を何度も繰り返します。その計算専用の回路で2.4〜2.6倍になります。</li>
+</ul>
+<p>グラフィックス、シェーダー、人物検出の回路はすべて、同じ実機で順番に動きました。</p>
+
+<h3>筐体（背面カバー）</h3>
+<p>一体型の背面カバーがTab5＋キャリア基板の重なりの背を閉じ、1台の携帯機として持って運べます。</p>
+<ul>
+<li>外形128×80×19.8 mm。Tab5と同じ footprint で、角R4。Tab5込みの全厚は約31.8 mmです。</li>
+<li>壁がピンヘッダの浮き分まで伸びるので、別のスペーサーフレームは要りません。カバーとキャリア基板はTab5背面のM3ナット穴へ一緒に締めます。</li>
+<li>押しボタン2つとスライドスイッチの真上に操作穴があり、スイッチ周りは段付きで低くして届きやすくしています。</li>
+<li>左側にUSB-CとDCジャック、右側はHDMIのみの開口です。PMOD/GPIOとmicroSDはカバーを開けて使います。</li>
+<li>SolidCraft（フリーのオープンソースCAD）で、寸法付きスケッチとまとめた押し出しで設計し、寸法を編集できます。STL/STEPを付けています。</li>
+</ul>
+<p>カバーはJLC3DP（SLAレジン）へ発注済みです。提出写真は自宅印刷のカバーで、JLC3DPのカバーが届いたら差し替えます。</p>
+
+<h2>応用</h2>
+<ul>
+<li><strong>Tab5向けFPGA高速化グラフィックス</strong> — 画素を埋める仕事をESP32-P4からFPGAへ逃がし、本体をアプリの処理に空けます。デモ8つとShapoGFX rig3dの結果で実証済みです。</li>
+<li><strong>同じ実機で専用アクセラレータ</strong> — グラフィックス回路の代わりに、シェーダー回路や人物検出回路のような1つのプログラム専用の回路を載せます。上で実証済みで、その2つの回路ファイルは公開していません。</li>
+<li><strong>計算オフロード実験（予定）</strong> — モジュール上の128 MB DDR3を使い、GW2A-18で信号処理などの並列処理をTab5の相棒アクセラレータとして試します。</li>
+<li><strong>ESP32-P4上のLinux / OS実験（予定）</strong> — NOMMU Linuxや自作OSの横で、外部メモリやI/Oオフロードの考えを試す相棒として、描画をFPGAが担当します。</li>
+<li><strong>学習・試作プラットフォーム</strong> — 本体、FPGA、コネクタを1枚にまとめ、配線済みの所から実験を始められます。Tab5とFPGAモジュールは外して再利用できます。</li>
+</ul>
+
+<h2>現状 / 今後</h2>
+<p>公開している基板設計はリビジョンr5mで、測定した実機に小さな修正を加えた版です。測定した実機は前のリビジョンで、スイッチ1つの配線を手で直してあり、r5mには同じスイッチの修正が入っています。リビジョンr5mはまだ製作していません。</p>
+<p>次の段階：</p>
+<ol>
+<li><strong>命令でプログラムできる回路：</strong>画素ごとの計算を、Tab5から送る命令リストで書き換えられる汎用回路。実機で動いています。フラクタル専用回路と比べて、マンデルブロ集合は5.3から8.6 FPS、ジュリア集合は8.0から11.8 FPSになりました。静止画69枚すべてがCPU版と一致します。公開ファイルにはこの回路より前のものが入っており、新しい回路への移行が次です。</li>
+<li><strong>GPGPU：</strong>グラフィックス回路に数値を返させ、FPGAモジュール上のDDR3メモリ（128 MB）にデータを置いて、グラフィックス以外の仕事もできるようにします。人物検出回路はすでにモデルをDDR3に置いて数値を返しています。</li>
+<li><strong>Tab5上のLinuxデスクトップ：</strong>ウィンドウとボタンを付け、描画はFPGAが担当します。</li>
+</ol>
+<p>ShapoGFX（MIT License）とESP-IDF PARLIOドライバ（Apache License 2.0）の改変コピーを含みます。その部分は元のライセンスのままで、上記のMIT Licenseは自作部分にかかります。M5Stack、Tab5、Tang Primer、Gowin、Espressif、EasyEDAはそれぞれの所有者の名称です。本プロジェクトはそれらと提携していません。</p>
+
+<footer><a href="./">紹介ページへ戻る</a></footer>
+</main>
+</body>
+</html>
