@@ -24,6 +24,7 @@ table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid v
 <video controls preload="metadata" src="video/tab5-fpga-gpu-demo_ja.mp4"></video>
 
 <h2>概要</h2>
+<p>固定のGPUを1つ載せるのではなく、仕事ごとに新しいアクセラレータを生やせる携帯機があったらどうでしょう。M5Stack Tab5はESP32-P4を載せた有能な携帯機ですが、動く3D場面の画素を埋める仕事はCPUには重いものです。この作品はTab5に、回路を書き換えられるFPGAの相棒を与えます。今日はGPU、明日はシェーダーエンジン、次は人物検出器です。</p>
 <p>M5Stack Tab5にFPGAをつなぎ、自作のGPUを載せました。自作のデモ8つが、CPUだけの場合の約1.5〜2.6倍のフレームレートで動きます。別の回路を載せれば、同じFPGAがシェーダーや人物検出の専用アクセラレータにもなります。</p>
 <p>Tab5とTang Primer 20K Coreという既製品2つを、自作のキャリア基板1枚でつないでいます。基板・回路・アプリのファイルは公開しているので、自分の用途に合わせて変更できます。Tab5もFPGAモジュールも基板のコネクタに挿すだけで、はんだ付けはしていないので、外して別の用途にも使えます。</p>
 
@@ -207,6 +208,29 @@ table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid v
 <li>SolidCraft（フリーのオープンソースCAD）で、寸法付きスケッチとまとめた押し出しで設計し、寸法を編集できます。STL/STEPを付けています。</li>
 </ul>
 <p>カバーはJLC3DP（SLAレジン）へ発注済みです。提出写真は自宅印刷のカバーで、JLC3DPのカバーが届いたら差し替えます。</p>
+
+
+<h2>際立っている点</h2>
+<ul>
+<li><strong>1つのFPGAで多くのアクセラレータ：</strong>同じ実機でグラフィックス、シェーダー、人物検出の回路を順番に動かしました。アクセラレータは固定のシリコンではなく、載せる回路で決まります。</li>
+<li><strong>約束ではなく実測：</strong>このページの速度の主張はすべて実機からで、測定条件を明記しています。遅い結果も出しています。軽いトゥーンシェーダーはCPUの方が速いのでCPUに残しています。</li>
+<li><strong>本気のキャリア基板：</strong>電源（USB PDと12V DC）、書き込み（FT232HL JTAG/UART）、バス切り替え、ESD・過電流保護、HDMI、PMOD、GPIOを、ベンチで配線するのではなく4層基板1枚に設計しています。</li>
+<li><strong>公開され再現可能：</strong>EasyEDA Proプロジェクト、ガーバー、LCSC部品番号付きBOM、実装座標、筐体STL/STEP、FPGA回路、アプリソースを公開しています。Tab5とFPGAモジュールは挿すだけで、外して再利用できます。</li>
+</ul>
+<h2>作り方</h2>
+<ol>
+<li>GitHubリポジトリのhardware/r5mにあるガーバーとBOM/CPLでキャリア基板を発注します（JLCPCB実装）。J3（Tab5側コネクタ）は手はんだします。</li>
+<li>新しい基板に通電する前に、SW4の各位置で接点をテスターで確認します。</li>
+<li>Tang Primer 20K CoreとTab5を挿し、背面カバーをM3ネジで締めます。</li>
+<li>ESP-IDF 5.5.2でアプリをビルドしてTab5へ書き込み、公開ファイルからFPGA回路を載せます。</li>
+<li>USB-C PDか12VセンタープラスのDCアダプタで給電し、SW4をRUNにして、アプリ画面でCPUとFPGAを切り替えてFPSを比べます。</li>
+</ol>
+<h2>安全</h2>
+<ul>
+<li>DCジャックは12V専用、センタープラスです。違う電圧や極性をつながないでください。</li>
+<li>通電前にSW4とJP1/JP3ジャンパをシルクの表示どおりに設定してください。</li>
+<li>本設計に保証はありません。再現する前に回路を確認してください。</li>
+</ul>
 
 <h2>応用</h2>
 <ul>
