@@ -6,9 +6,9 @@
 <title>Tab5 FPGA GPU: 小さな携帯機の3D描画を速くする自作FPGA GPU</title>
 <meta name="description" content="M5Stack Tab5にFPGAをつないで自作したGPU。自作デモ8つがCPUだけの約1.5〜2.6倍のFPSで動きます。EasyEDA Spark提出記事の日本語版。">
 <style>
-:root{color-scheme:dark;--bg:#1a0c2e;--deep:#120720;--ink:#f6eefc;--soft:#cdbbe0;--sun:#ff9d5c;--line:#4a2b78}
+:root{color-scheme:light;--bg:#f5f7fa;--card:#ffffff;--ink:#1f2d3d;--soft:#5a6b7c;--sun:#1a73e8;--line:#dbe3ec}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.85 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif}
-main{max-width:820px;margin:auto;padding:32px 18px 64px}h1{font-size:clamp(28px,5vw,44px);line-height:1.25}h2{margin-top:2.2em;border-bottom:2px solid var(--line);padding-bottom:.3em}h3{margin-top:1.8em}
+main{max-width:900px;margin:24px auto;padding:32px 28px 64px;background:var(--card);border:1px solid var(--line);border-radius:8px}h1{font-size:clamp(28px,5vw,44px);line-height:1.25}h2{margin-top:2.2em;border-bottom:2px solid var(--sun);padding-bottom:.3em;color:#123a63}h3{margin-top:1.8em}
 a{color:var(--sun)}img,video{display:block;width:100%;height:auto;border-radius:8px;margin:18px 0}
 .photos{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.photos img{margin:0}
 @media(max-width:600px){.photos{grid-template-columns:1fr}}
@@ -96,6 +96,90 @@ table{border-collapse:collapse;width:100%;margin:18px 0}th,td{border:1px solid v
 <li><strong>筐体：</strong>一体型3Dプリント背面カバー、128×80×19.8 mm（下記）</li>
 </ul>
 <p>回路・アプリ・基板ファイルは<a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark">GitHub</a>にあります。自作部分はMIT Licenseです。旧r4基板の文書とシミュレーションは<a href="r4.html">r4ページ</a>に残しています。</p>
+
+
+<h2>キャリア基板の設計</h2>
+<p>この作品では基板開発も中心です。キャリア基板はTab5とTang Primer 20K Coreをつなぐだけでなく、電源、書き込み、バスの切り替え、保護、外部出力までを1枚にまとめています。</p>
+<h3>基板仕様</h3>
+<ul>
+<li><strong>外形：</strong>125×78 mm、4層、上面SMTのみ、実装部品145点（BOM 57行）</li>
+<li><strong>接続：</strong>Tab5側はM5-Busコネクタ（J3、手はんだ）、FPGA側はTang Primer 20K Core用コネクタ。どちらも着脱できます</li>
+<li><strong>電源入力：</strong>DCジャック（J1、12V専用、センタープラス）とUSB-C（J2、USB PD対応、CH224Aで受電交渉）</li>
+<li><strong>電源回路：</strong>TPS5430降圧コンバータで5V、TLV1117LV33で3.3Vを生成。PTCヒューズ（3A／500mA）、TVS（SMBJ15A）、逆流防止ダイオードで保護</li>
+<li><strong>書き込み・デバッグ：</strong>FT232HL（USB-UART／JTAG）＋12MHz水晶。USB-CはPD受電とJTAGを兼ねます</li>
+<li><strong>バス切り替え：</strong>SN74CB3Q3245バススイッチ×2でTab5⇔FPGA間の信号を切り替え、SN74LVC125でバッファ。RCLAMP0524P×3でESD保護</li>
+<li><strong>電源監視：</strong>TPS3839電圧スーパーバイザ×2（3.3V系／5V系）</li>
+<li><strong>外部出力・拡張：</strong>HDMI出力（J5）、PMOD×2、GPIOヘッダ、DDR3用ソケット（J4）</li>
+<li><strong>操作：</strong>押しボタンSW1／SW2、モード切替スライドスイッチSW4（PGM／OFF／RUN）、ジャンパJP1（BUS ARM）／JP3（TAB5 PWR）</li>
+<li><strong>LED：</strong>状態表示LED×4</li>
+</ul>
+<p>公開設計はリビジョンr5mです。測定した実機は前のリビジョンで、SW4の配線を手で直してあり、r5mには同じスイッチの修正が入っています。r5mはまだ製作していません。新しい基板に通電する前に、SW4の各位置で接点をテスターで確認してください。</p>
+<h3>回路図</h3>
+<img src="img/article/schematic.jpg" alt="キャリア基板の回路図">
+<h3>基板レイアウト</h3>
+<img src="img/article/pcb-layout.jpg" alt="キャリア基板のレイアウト">
+<h3>BOM（部品表）</h3>
+<p>LCSC部品番号付きの全57行・145点です。J3（Tab5側コネクタ）はBOMに含めず手はんだします。製造ファイル（ガーバー、実装座標、EasyEDA Proプロジェクト）は<a href="https://github.com/airpocket-soundman/tab5-fpga-carrier-spark/tree/main/hardware/r5m">GitHubのhardware/r5m</a>にあります。</p>
+<table>
+<tr><th>部品</th><th>参照記号</th><th>数量</th><th>フットプリント</th><th>LCSC</th></tr>
+<tr><td>100u/35V</td><td>C1</td><td>1</td><td>CP_Elec_6.3x7.7</td><td>C2983388</td></tr>
+<tr><td>1u/50V</td><td>C2</td><td>1</td><td>C_0603_1608Metric</td><td>C15849</td></tr>
+<tr><td>10n</td><td>C3</td><td>1</td><td>C_0603_1608Metric</td><td>C57112</td></tr>
+<tr><td>10u/50V</td><td>C4,C5</td><td>2</td><td>C_1206_3216Metric</td><td>C13585</td></tr>
+<tr><td>100n/50V</td><td>C6</td><td>1</td><td>C_0603_1608Metric</td><td>C14663</td></tr>
+<tr><td>220u/10V POSCAP</td><td>C7</td><td>1</td><td>CP_EIA-7343-40_Kemet-Y</td><td>C242173</td></tr>
+<tr><td>10u/16V</td><td>C10</td><td>1</td><td>C_1206_3216Metric</td><td>C13585</td></tr>
+<tr><td>22u/10V</td><td>C11</td><td>1</td><td>C_1206_3216Metric</td><td>C12891</td></tr>
+<tr><td>100n</td><td>C12,C13,C14,C15,C16,C17,C18,C19</td><td>8</td><td>C_0402_1005Metric</td><td>C1525</td></tr>
+<tr><td>100n</td><td>C20,C21,C22,C23,C24,C85,C88,C89,C90,C91,C92,C93,C94,C95,C97</td><td>15</td><td>C_0603_1608Metric</td><td>C14663</td></tr>
+<tr><td>33p</td><td>C86,C87</td><td>2</td><td>C_0603_1608Metric</td><td>C1663</td></tr>
+<tr><td>4.7u</td><td>C96</td><td>1</td><td>C_0603_1608Metric</td><td>C19666</td></tr>
+<tr><td>SS54</td><td>D1,D2,D4</td><td>3</td><td>D_SMA</td><td>C22452</td></tr>
+<tr><td>SMBJ15A</td><td>D3</td><td>1</td><td>D_SMB</td><td>C699013</td></tr>
+<tr><td>LED</td><td>D5,D6,D7,D8</td><td>4</td><td>LED_0603_1608Metric</td><td>C2286</td></tr>
+<tr><td>PESD5V0U1BL</td><td>D10,D11</td><td>2</td><td>D_SOD-882</td><td>C3001955</td></tr>
+<tr><td>BZT52C6V2</td><td>D12</td><td>1</td><td>D_SOD-123</td><td>C19077403</td></tr>
+<tr><td>PTC 3A hold</td><td>F1</td><td>1</td><td>Fuse_1812_4532Metric</td><td>C47002391</td></tr>
+<tr><td>PTC 500mA</td><td>F2</td><td>1</td><td>Fuse_1206_3216Metric</td><td>C315893</td></tr>
+<tr><td>DC-005-5A-2.0</td><td>J1</td><td>1</td><td>BarrelJack_XKB_C381116</td><td>C381116</td></tr>
+<tr><td>TYPE-C-31-M-12 USB2 + PD</td><td>J2</td><td>1</td><td>USB_C_Receptacle_HRO_TYPE-C-31-M-12</td><td>C165948</td></tr>
+<tr><td>SOCKET XDAP-4042044-20401</td><td>J4</td><td>1</td><td>DDR3_XDAP_4042044_20401</td><td>C22471982</td></tr>
+<tr><td>HDMI OUT</td><td>J5</td><td>1</td><td>HDMI_A_Molex_208658-1001_Horizontal</td><td>C916313</td></tr>
+<tr><td>BUS ARM</td><td>JP1</td><td>1</td><td>PinHeader_1x03_P2.54mm_Vertical</td><td>C49257</td></tr>
+<tr><td>MODE TAB5</td><td>JP3</td><td>1</td><td>PinHeader_1x03_P2.54mm_Vertical</td><td>C49257</td></tr>
+<tr><td>15u/4A</td><td>L1</td><td>1</td><td>L_Bourns_SRR1260</td><td>C2041333</td></tr>
+<tr><td>2N7002</td><td>Q1,Q2,Q3,Q4,Q7,Q8</td><td>6</td><td>SOT-23</td><td>C8545</td></tr>
+<tr><td>MMBT3904</td><td>Q5</td><td>1</td><td>SOT-23</td><td>C20526</td></tr>
+<tr><td>AO3401A</td><td>Q11,Q12,Q13,Q14,Q15</td><td>5</td><td>SOT-23</td><td>C15127</td></tr>
+<tr><td>0R</td><td>R1,R2,R5</td><td>3</td><td>R_0603_1608Metric</td><td>C21189</td></tr>
+<tr><td>10k</td><td>R6,R36,R37,R52,R82,R86,R87,R90,R95</td><td>9</td><td>R_0603_1608Metric</td><td>C25804</td></tr>
+<tr><td>3.24k</td><td>R7</td><td>1</td><td>R_0603_1608Metric</td><td>C22994</td></tr>
+<tr><td>100k</td><td>R8,R41,R47,R48,R73,R74,R88,R91,R93</td><td>9</td><td>R_0603_1608Metric</td><td>C25803</td></tr>
+<tr><td>15k</td><td>R9</td><td>1</td><td>R_0603_1608Metric</td><td>C22809</td></tr>
+<tr><td>680R</td><td>R10,R11,R12,R13,R14,R15,R16,R19,R20,R21,R22,R23,R24,R26,R27</td><td>15</td><td>R_0603_1608Metric</td><td>C23228</td></tr>
+<tr><td>499R</td><td>R28,R29,R32,R33,R34,R35</td><td>6</td><td>R_0603_1608Metric</td><td>C23065</td></tr>
+<tr><td>499R</td><td>R30,R31</td><td>2</td><td>R_0402_1005Metric</td><td>C4125</td></tr>
+<tr><td>2.2k</td><td>R38,R39</td><td>2</td><td>R_0603_1608Metric</td><td>C4190</td></tr>
+<tr><td>47k</td><td>R40,R51</td><td>2</td><td>R_0603_1608Metric</td><td>C25819</td></tr>
+<tr><td>1k</td><td>R42,R43,R44,R45</td><td>4</td><td>R_0603_1608Metric</td><td>C21190</td></tr>
+<tr><td>22k</td><td>R46</td><td>1</td><td>R_0603_1608Metric</td><td>C31850</td></tr>
+<tr><td>12k 1%</td><td>R81</td><td>1</td><td>R_0603_1608Metric</td><td>C22790</td></tr>
+<tr><td>33R</td><td>R83,R84,R85</td><td>3</td><td>R_0603_1608Metric</td><td>C23140</td></tr>
+<tr><td>1M</td><td>R89</td><td>1</td><td>R_0603_1608Metric</td><td>C22935</td></tr>
+<tr><td>4.7k</td><td>R92,R94</td><td>2</td><td>R_0603_1608Metric</td><td>C23162</td></tr>
+<tr><td>TS-1102S-B-D-B</td><td>SW1,SW2</td><td>2</td><td>SW_XKB_TS1102S_C480272</td><td>C480272</td></tr>
+<tr><td>SS-23D03-G080</td><td>SW4</td><td>1</td><td>SW_SLIDE_DP3T_SS-23D03-G080</td><td>C2848921</td></tr>
+<tr><td>CH224A</td><td>U1</td><td>1</td><td>SSOP-10-1EP_3.9x4.9mm_P1mm_EP2.1x3.3mm</td><td>C42459160</td></tr>
+<tr><td>TPS5430DDAR</td><td>U2</td><td>1</td><td>TI_SO-PowerPAD-8_ThermalVias</td><td>C9864</td></tr>
+<tr><td>TLV1117LV33DCYR</td><td>U3</td><td>1</td><td>SOT-223-3_TabPin2</td><td>C15578</td></tr>
+<tr><td>RCLAMP0524P</td><td>U4,U5,U6</td><td>3</td><td>DFN2510-10L_RCLAMP0524P</td><td>C293965</td></tr>
+<tr><td>SN74CB3Q3245PWR</td><td>U7,U8</td><td>2</td><td>TSSOP-20_4.4x6.5mm_P0.65mm</td><td>C470961</td></tr>
+<tr><td>TPS3839G33DBZR</td><td>U9</td><td>1</td><td>SOT-23</td><td>C485802</td></tr>
+<tr><td>TPS3839K50DBZR</td><td>U10</td><td>1</td><td>SOT-23</td><td>C702204</td></tr>
+<tr><td>FT232HL-REEL</td><td>U17</td><td>1</td><td>LQFP-48_7x7mm_P0.5mm</td><td>C51997</td></tr>
+<tr><td>SN74LVC125APWR</td><td>U19</td><td>1</td><td>TSSOP-14_4.4x5mm_P0.65mm</td><td>C7813</td></tr>
+<tr><td>12MHz CL20pF 20ppm X322512MSB4SI</td><td>Y1</td><td>1</td><td>Crystal_SMD_SeikoEpson_FA238-4Pin_3.2x2.5mm</td><td>C9002</td></tr>
+</table>
 
 <h2>仕組み</h2>
 <h3>命令が届くそばから、帯状に描きます</h3>
